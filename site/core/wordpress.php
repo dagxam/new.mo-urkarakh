@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
-require __DIR__.'/bootstrap.php';
-require __DIR__.'/schema.php';
+if(PHP_SAPI!=='cli'&&!defined('KHAIB_AUTHORIZED_MIGRATION')){http_response_code(404);exit;}
+require_once __DIR__.'/bootstrap.php';
+require_once __DIR__.'/schema.php';
 function source():array{
     $c=cfg()['wordpress']??[];
     foreach(['dsn','user','password','prefix'] as $k)if(!isset($c[$k])||!is_string($c[$k]))throw new RuntimeException('Configure source outside document root.');
@@ -87,6 +87,7 @@ function private_media(PDO $p,array $c):array{
     }return $result;
 }
 
+if(PHP_SAPI!=='cli')return;
 try{
     $cmd=$argv[1]??'help';if(!in_array($cmd,['inventory','archive','content','relationships','menus','media-archive'],true)){echo "Commands: inventory | menus | archive TABLE AFTER LIMIT | relationships OBJECT TAXONOMY LIMIT | content AFTER LIMIT | media-archive\n";exit($cmd==='help'?0:1);}
     [$p,$pre,$c]=source();

@@ -126,3 +126,82 @@ jobs:
           actual="$(curl --fail --silent --show-error --max-time 25 --retry 2 "${DEPLOY_VERIFY_ORIGIN}/deploy-version.txt?rev=$GITHUB_SHA")"
           test "$actual" = "$GITHUB_SHA"
           echo "Verified staging revision $GITHUB_SHA"
+
+      - name: Run initial migration on SmartApe (one-time)
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Start authorized staging WordPress content migration'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib, os, io, json, secrets, hashlib, urllib.request, urllib.parse, urllib.error
+          origin = 'https://new.mo-urkarakh.ru'
+          if os.environ.get('DEPLOY_VERIFY_ORIGIN') != origin:
+              raise SystemExit('Migration requires verified HTTPS, no HTTP fallback.')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          nonce, token = secrets.token_hex(16), secrets.token_hex(32)
+          marker = '.khaib-migrate-' + nonce
+          def call(mode, **extra):
+              data = urllib.parse.urlencode(dict(nonce=nonce, token=token, mode=mode, **extra)).encode()
+              req = urllib.request.Request(origin+'/migration-start.php', data=data, headers={'Cache-Control':'no-store'})
+              try:
+                  with opener.open(req, timeout=60) as res:
+                      return json.loads(res.read(65536))
+              except urllib.error.HTTPError as e:
+                  try:
+                      code = json.loads(e.read(4096)).get('error','http_error')
+                  except Exception:
+                      code = 'http_error'
+                  if not isinstance(code,str) or not code.replace('_','').isalnum():
+                      code='http_error'
+                  raise SystemExit('Migration '+mode+': '+str(e.code)+' '+code)
+          with ftplib.FTP(timeout=45) as ftp:
+              ftp.connect(os.environ['FTP_SERVER'],21)
+              ftp.login(os.environ['FTP_USERNAME'],os.environ['FTP_PASSWORD'])
+              ftp.set_pasv(True)
+              initial=ftp.pwd()
+              found=False
+              for candidate in ('.','new.mo-urkarakh.ru','www/new.mo-urkarakh.ru'):
+                  ftp.cwd(initial)
+                  try:
+                      ftp.cwd(candidate)
+                      b=io.BytesIO()
+                      ftp.retrbinary('RETR deploy-version.txt',b.write)
+                  except ftplib.error_perm:
+                      continue
+                  if b.getvalue().strip()==os.environ['GITHUB_SHA'].encode():
+                      found=True
+                      break
+              if not found:
+                  raise SystemExit('Confirmed deployment directory not found')
+              if marker in ftp.nlst():
+                  raise SystemExit('Unexpected marker conflict')
+              ftp.storbinary('STOR '+marker,io.BytesIO(hashlib.sha256(token.encode()).hexdigest().encode()))
+              try:
+                  print('Bootstrap:',json.dumps(call('bootstrap'),ensure_ascii=False),flush=True)
+                  print('Inventory:',json.dumps(call('inventory'),ensure_ascii=False),flush=True)
+                  after=0
+                  total=0
+                  for i in range(60):
+                      r=call('content',after=after)
+                      total+=r['inserted']
+                      print('Batch',i+1,'inserted',r['inserted'],'existing',r['already_present'],'cursor',r['next_after'],flush=True)
+                      if r['complete']:
+                          break
+                      if r['next_after']<=after:
+                          raise SystemExit('Import cursor did not advance')
+                      after=r['next_after']
+                  else:
+                      raise SystemExit('Batch cap reached; rerun to continue')
+                  print('New records inserted:',total,flush=True)
+                  print('Reconciliation:',json.dumps(call('verify'),ensure_ascii=False),flush=True)
+              finally:
+                  try:
+                      ftp.delete(marker)
+                  except ftplib.error_perm:
+                      print('Temporary authorization marker expires after 20 minutes.')
+          PY
