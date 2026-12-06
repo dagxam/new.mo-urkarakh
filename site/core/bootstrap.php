@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 define('CMS_ROOT', dirname(__DIR__));
-define('CMS_VERSION', '0.1.0');
+define('CMS_VERSION', '0.1.1');
 ini_set('display_errors','0');
 header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex, nofollow');

@@ -6,5 +6,12 @@ return [
     'db_user'=>'NEW_DATABASE_USER',
     'db_password'=>'REPLACE_LOCALLY',
     'admin_user'=>'REPLACE_LOCALLY',
-    'admin_hash'=>'REPLACE_WITH_PASSWORD_HASH'
+    'admin_hash'=>'REPLACE_WITH_PASSWORD_HASH',
+    'wordpress'=>[
+        'dsn'=>'mysql:host=localhost;dbname=OLD_DATABASE;charset=utf8mb4',
+        'user'=>'READ_ONLY_WORDPRESS_USER',
+        'password'=>'REPLACE_LOCALLY',
+        'prefix'=>'wp_',
+        'uploads'=>'/absolute/path/to/old/wp-content/uploads'
+    ]
 ];

@@ -12,3 +12,6 @@ GitHub Actions uploads site/ via plain FTP port 21 (unencrypted, owner requested
 
 ## Scope
 Initial working template engine, two themes, public content/search, basic single-admin content/menu/settings, database schema. The initial menu and design are based on the original site's visible structure, not an imported archive. Empty states are intentional. A full migration, rich-text sanitation, media manager, roles, audit, accessibility settings, old URL routing, cache and load tests are subsequent work. Do not switch production before reconciled import and security review.
+
+## WordPress migration phase 1
+After full backup, configure source using a SELECT-only account, exact prefix and uploads directory. CLI only. Run `php core/wordpress.php inventory` from site directory. Then `php core/wordpress.php archive posts 0 100` or `php core/wordpress.php content 0 100`; continue from next_after until complete. Archive supports posts, postmeta, terms, term_taxonomy, termmeta; private archive rows must remain in restricted DB. This is not a full backup. Initial content import retains raw text/HTML, IDs in wp_id, dates and draft status, without overwriting existing records. Public rendering still escapes HTML; media copying, exact permalinks, term relationships, menu reconstruction, plugin data and full reconciliation are pending. Do not switch production yet.
