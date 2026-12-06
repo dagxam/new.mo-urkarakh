@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 define('CMS_ROOT', dirname(__DIR__));
-define('CMS_VERSION', '0.2.0');
+define('CMS_VERSION', '0.3.0');
 ini_set('display_errors','0');
 header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex, nofollow');
@@ -37,7 +37,8 @@ function tpl(string $theme,string $name,array $vars=[],array $html=[]): string {
     if(!isset(themes()[$theme])||!preg_match('/^[a-z]+$/D',$name))throw new RuntimeException('Invalid template');
     $f=CMS_ROOT.'/templates/'.$theme.'/'.$name.'.tpl';
     if(!is_file($f))$f=CMS_ROOT.'/templates/dakhadaev/'.$name.'.tpl';
-    return preg_replace_callback('/\{\{([a-z_]+)\}\}|\{\!([a-z_]+)\!\}/',fn($m)=>isset($m[2])&&$m[2]!==''?($html[$m[2]]??''):esc($vars[$m[1]]??''),(string)file_get_contents($f));
+    $source=template_override($theme,$name)??(string)file_get_contents($f);
+    return preg_replace_callback('/\{\{([a-z_]+)\}\}|\{\!([a-z_]+)\!\}/',fn($m)=>isset($m[2])&&$m[2]!==''?($html[$m[2]]??''):esc($vars[$m[1]]??''),$source);
 }
 function urlsafe(string $url): string {
     if($url!==''&&$url[0]==='/'&&!str_starts_with($url,'//')&&!str_contains($url,'\\')&&!preg_match('/[\x00-\x20]/',$url))return $url;

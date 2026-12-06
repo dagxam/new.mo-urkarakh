@@ -38,12 +38,32 @@ function media_root():string{return dirname(CMS_ROOT,2).'/'.basename(CMS_ROOT).'
 function media_types():array{return ['image/jpeg'=>'jpg','image/png'=>'png','image/gif'=>'gif','image/webp'=>'webp','application/pdf'=>'pdf'];}
 function audit_event(string $action,string $subject):void{
     $p=db();if(!$p)return;
-    try{$p->prepare('INSERT INTO cms_audit(actor,action,subject,created_at) VALUES(?,?,?,NOW())')->execute([(string)(cfg()['admin_user']??''),$action,substr($subject,0,190)]);}catch(Throwable $e){error_log('KHAIB CMS audit unavailable');}
+    try{$p->prepare('INSERT INTO cms_audit(actor,action,subject,created_at) VALUES(?,?,?,NOW())')->execute([(string)($_SESSION['actor']??cfg()['admin_user']??''),$action,substr($subject,0,190)]);}catch(Throwable $e){error_log('KHAIB CMS audit unavailable');}
 }
 function cms_ready():bool{
     $p=db();if(!$p)return false;
-    try{$p->query('SELECT id FROM cms_categories LIMIT 1');$p->query('SELECT id FROM cms_media LIMIT 1');$p->query('SELECT id FROM cms_audit LIMIT 1');$p->query('SELECT content_id FROM cms_content_categories LIMIT 1');$p->query('SELECT content_id FROM cms_trash LIMIT 1');return true;}catch(Throwable $e){return false;}
+    try{$p->query('SELECT id FROM cms_categories LIMIT 1');$p->query('SELECT id FROM cms_media LIMIT 1');$p->query('SELECT id FROM cms_audit LIMIT 1');$p->query('SELECT content_id FROM cms_content_categories LIMIT 1');$p->query('SELECT content_id FROM cms_trash LIMIT 1');$p->query('SELECT id FROM cms_users LIMIT 1');$p->query('SELECT name FROM cms_templates LIMIT 1');return true;}catch(Throwable $e){return false;}
 }
 function public_categories():string {
     $out='';foreach(rows('SELECT id,name,slug FROM cms_categories ORDER BY name') as $r)$out.='<a href="/index.php?type=news&amp;category='.esc($r['slug']).'">'.esc($r['name']).'</a>';return $out;
+}
+
+function template_override(string $theme,string $name):?string{
+    static $cache=[];
+    $key=$theme.'/'.$name;if(array_key_exists($key,$cache))return $cache[$key];
+    if(!db())return $cache[$key]=null;
+    try{$q=db()->prepare('SELECT body FROM cms_templates WHERE theme=? AND name=?');$q->execute([$theme,$name]);$v=$q->fetchColumn();return $cache[$key]=is_string($v)?$v:null;}catch(Throwable $e){return $cache[$key]=null;}
+}
+function template_source(string $theme,string $name):string{
+    if(!isset(themes()[$theme])||!in_array($name,['main','home','card','article'],true))throw new RuntimeException('Неизвестный шаблон.');
+    $file=CMS_ROOT.'/templates/'.$theme.'/'.$name.'.tpl';
+    if(!is_file($file))$file=CMS_ROOT.'/templates/dakhadaev/'.$name.'.tpl';
+    return (string)file_get_contents($file);
+}
+function template_validate(string $body,string $name):void{
+    if($body===''||strlen($body)>200000||str_contains($body,'<?'))throw new RuntimeException('Шаблон должен содержать HTML, без PHP.');
+    $clean=str_replace('<script src="/assets/site.js?v={{version}}" defer></script>','',$body);
+    if(preg_match('/<\s*\/?\s*(script|iframe|object|embed|base|meta\s+http-equiv)\b|\bon[a-z]+\s*=|javascript\s*:/i',$clean))throw new RuntimeException('Скрипты, обработчики событий и встраиваемые объекты запрещены.');
+    if($name==='main'&&!str_contains($body,'{!content!}'))throw new RuntimeException('Главный шаблон должен содержать {!content!}.');
+    if($name==='article'&&!str_contains($body,'{!body!}'))throw new RuntimeException('Шаблон статьи должен содержать {!body!}.');
 }

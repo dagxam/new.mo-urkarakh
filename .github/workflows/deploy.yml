@@ -18,6 +18,8 @@ jobs:
           persist-credentials: false
       - name: Validate PHP syntax
         run: find site -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: CMS smoke tests
+        run: php tests/smoke.php
       - name: Upload site via plain FTP (unencrypted)
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
