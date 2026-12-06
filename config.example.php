@@ -8,10 +8,10 @@ return [
     'admin_user'=>'REPLACE_LOCALLY',
     'admin_hash'=>'REPLACE_WITH_PASSWORD_HASH',
     'wordpress'=>[
-        'dsn'=>'mysql:host=localhost;dbname=OLD_DATABASE;charset=utf8mb4',
+        'dsn'=>'mysql:unix_socket=/var/lib/mysql/mysql.sock;dbname=mourkarakh05;charset=utf8mb4',
         'user'=>'READ_ONLY_WORDPRESS_USER',
         'password'=>'REPLACE_LOCALLY',
-        'prefix'=>'wp_',
+        'prefix'=>'urkar',
         'uploads'=>'/absolute/path/to/old/wp-content/uploads',
         'archive_dir'=>'/absolute/private/non-web-accessible/wordpress-media'
     ]

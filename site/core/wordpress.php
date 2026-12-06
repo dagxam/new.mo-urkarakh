@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-if(PHP_SAPI!=='cli'&&!defined('KHAIB_AUTHORIZED_MIGRATION')){http_response_code(404);exit;}
+if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require_once __DIR__.'/bootstrap.php';
 require_once __DIR__.'/schema.php';
 function source():array{
@@ -8,7 +8,20 @@ function source():array{
     foreach(['dsn','user','password','prefix'] as $k)if(!isset($c[$k])||!is_string($c[$k]))throw new RuntimeException('Configure source outside document root.');
     if(!preg_match('/^[A-Za-z0-9_]+$/D',$c['prefix']))throw new RuntimeException('Invalid prefix');
     $p=new PDO($c['dsn'],$c['user'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
-    $p->exec('SET SESSION TRANSACTION READ ONLY');return [$p,$c['prefix'],$c];
+    // MariaDB 5.5 does not implement SET SESSION TRANSACTION READ ONLY.
+    // Enforce least privilege on every server version, rather than silently
+    // weakening source protection when a transaction feature is unavailable.
+    $grants=$p->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN);
+    if(!$grants)throw new RuntimeException('Source grants unavailable');
+    foreach($grants as $grant){
+        if(!preg_match('/^GRANT\s+(.+?)\s+ON\s+/i',$grant,$m)||preg_match('/\bWITH\s+GRANT\s+OPTION\b/i',$grant))
+            throw new RuntimeException('Source requires a dedicated SELECT-only account');
+        foreach(explode(',',$m[1]) as $privilege)
+            if(!in_array(strtoupper(trim($privilege)),['SELECT','USAGE'],true))
+                throw new RuntimeException('Source requires a dedicated SELECT-only account');
+    }
+    $p->query("SELECT ID FROM {$c['prefix']}posts LIMIT 1");
+    return [$p,$c['prefix'],$c];
 }
 function fetch_rows(PDO $p,string $sql,array $a=[]):array{$s=$p->prepare($sql);$s->execute($a);return $s->fetchAll();}
 function media_path(string $s):?string{
