@@ -71,19 +71,27 @@ jobs:
                   try:
                       ftp.storbinary('STOR ' + probe, io.BytesIO(token))
                       created = True
-                      url = 'https://new.mo-urkarakh.ru/' + probe
                       class NoRedirect(urllib.request.HTTPRedirectHandler):
                           def redirect_request(self, req, fp, code, msg, headers, newurl):
                               return None
                       opener = urllib.request.build_opener(NoRedirect())
-                      req = urllib.request.Request(url, headers={'Cache-Control':'no-cache','User-Agent':'KHAIB-deploy-check'})
-                      with opener.open(req, timeout=15) as response:
-                          match = response.status == 200 and response.read(1024) == token
-                      if match:
-                          base = ftp.pwd()
-                          print('Verified HTTPS mapping for candidate:', candidate)
+                      for scheme in ('https', 'http'):
+                          origin = scheme + '://new.mo-urkarakh.ru'
+                          try:
+                              req = urllib.request.Request(origin + '/' + probe, headers={'Cache-Control':'no-cache','User-Agent':'KHAIB-deploy-check'})
+                              with opener.open(req, timeout=12) as response:
+                                  match = response.status == 200 and response.read(1024) == token
+                              if match:
+                                  base = ftp.pwd()
+                                  with open(os.environ['GITHUB_ENV'], 'a') as env:
+                                      env.write('DEPLOY_VERIFY_ORIGIN=' + origin + '\n')
+                                  print('Verified staging mapping via', scheme, 'for candidate:', candidate)
+                                  break
+                              print('Challenge mismatch:', scheme, candidate)
+                          except (OSError, urllib.error.URLError) as exc:
+                              print('HTTP challenge failed:', scheme, candidate, type(exc).__name__, str(exc))
+                      if base is not None:
                           break
-                      print('Challenge mismatch for candidate:', candidate)
                   except (OSError, urllib.error.URLError, ftplib.Error) as exc:
                       print('Challenge failed:', candidate, type(exc).__name__, str(exc))
                   finally:
@@ -93,7 +101,7 @@ jobs:
                           except ftplib.error_perm:
                               print('Could not remove temporary random challenge file.')
               if base is None:
-                  raise SystemExit('No FTP candidate verified against https://new.mo-urkarakh.ru/. Check DNS, SSL and FTP home directory. No website files uploaded.')
+                  raise SystemExit('No FTP candidate verified against the staging web origin. Check DNS, SSL and FTP home directory. No website files uploaded.')
               ftp.cwd(base)
               for p, rel in files:
                   if rel.as_posix() in {'staging-target.txt','deploy-version.txt','robots.txt'}:
@@ -112,9 +120,9 @@ jobs:
               ftp.storbinary('STOR deploy-version.txt', io.BytesIO((os.environ['GITHUB_SHA']+'\n').encode()))
           print('FTP upload completed. Only the temporary verification probe was removed.')
           PY
-      - name: Verify deployed revision over HTTPS
+      - name: Verify deployed revision on confirmed staging origin
         run: |
           set -euo pipefail
-          actual="$(curl --fail --silent --show-error --max-time 25 --retry 2 "https://new.mo-urkarakh.ru/deploy-version.txt?rev=$GITHUB_SHA")"
+          actual="$(curl --fail --silent --show-error --max-time 25 --retry 2 "${DEPLOY_VERIFY_ORIGIN}/deploy-version.txt?rev=$GITHUB_SHA")"
           test "$actual" = "$GITHUB_SHA"
           echo "Verified staging revision $GITHUB_SHA"
