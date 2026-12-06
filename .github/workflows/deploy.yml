@@ -16,14 +16,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Upload site via explicit FTPS
+      - name: Upload site via plain FTP (unencrypted)
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib, io, os, re, ssl
+          import ftplib, io, os, re
           from pathlib import Path
           host, user, password = (os.environ.get(k, '') for k in ('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD'))
           if not all((host, user, password)):
@@ -42,10 +42,9 @@ jobs:
                   files.append((p, rel))
           if not files:
               raise SystemExit('No deployable files.')
-          with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=45) as ftp:
+          with ftplib.FTP(timeout=45) as ftp:
               ftp.connect(host, 21)
               ftp.login(user, password)
-              ftp.prot_p()
               ftp.set_pasv(True)
               names = {n.rstrip('/').rsplit('/',1)[-1].lower() for n in ftp.nlst()}
               if names & {'wp-admin','wp-includes','wp-config.php','mo-urkarakh.ru','www'}:
@@ -74,7 +73,7 @@ jobs:
               ftp.cwd(base)
               ftp.storbinary('STOR robots.txt', io.BytesIO(b'User-agent: *\nDisallow: /\n'))
               ftp.storbinary('STOR deploy-version.txt', io.BytesIO((os.environ['GITHUB_SHA']+'\n').encode()))
-          print('FTPS upload completed. No remote files deleted.')
+          print('FTP upload completed. No remote files deleted.')
           PY
       - name: Verify deployed revision over HTTPS
         run: |
