@@ -1,0 +1,1 @@
+<article class="panel article"><a href="/index.php">Главная</a><h1>{{title}}</h1><time>{{date}}</time>{!image!}<div class="article-text">{!body!}</div></article>

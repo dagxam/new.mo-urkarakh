@@ -1,0 +1,22 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/core/bootstrap.php';
+$s=settings();$t=theme($s);$title=$s['title'];$content='';$slug=(string)($_GET['slug']??'');$q=trim((string)($_GET['q']??''));$type=(string)($_GET['type']??'');
+if($slug!==''){
+    $r=rows("SELECT * FROM cms_content WHERE slug=? AND status='published' LIMIT 1",[$slug])[0]??null;
+    if(!$r){http_response_code(404);$content='<section class="panel"><h1>Страница не найдена</h1><p>Материал ещё не перенесён или адрес изменён.</p></section>';}
+    else{$title=$r['title'];$photo=urlsafe($r['image']);$content=tpl($t,'article',['title'=>$title,'date'=>substr($r['published_at'],0,10)],['body'=>nl2br(esc($r['body'])),'image'=>$photo?'<img class="article-photo" src="'.esc($photo).'" alt="">':'']);}
+}elseif($q!==''||in_array($type,['news','page','document'],true)){
+    $title=$q!==''?'Поиск':'Материалы';$p=max(1,min(100000,(int)($_GET['p']??1)));$off=($p-1)*20;
+    $sql="SELECT * FROM cms_content WHERE status='published'";$a=[];
+    if($q!==''){$sql.=" AND (title LIKE ? OR body LIKE ?)";$a=['%'.$q.'%','%'.$q.'%'];}else{$sql.=" AND kind=?";$a=[$type];}
+    $r=rows($sql." ORDER BY published_at DESC,id DESC LIMIT 21 OFFSET ".$off,$a);$more=count($r)>20;$r=array_slice($r,0,20);$nav='';
+    foreach([$p-1=>'Назад',$p+1=>'Далее'] as $n=>$label)if($n>0&&($n<$p||$more))$nav.='<a href="/index.php?'.esc(http_build_query(['q'=>$q,'type'=>$type,'p'=>$n])).'">'.esc($label).'</a> ';
+    $content='<section class="panel"><h1>'.esc($title).'</h1><div class="news-grid">'.cards($r,$t).'</div><nav class="pages">'.$nav.'</nav></section>';
+}else{
+    $photo=urlsafe($s['head_photo']);$news=rows("SELECT * FROM cms_content WHERE kind='news' AND status='published' ORDER BY published_at DESC,id DESC LIMIT 3");
+    $quick='';foreach(array_slice(menu(),0,21) as $r){if($r['parent_id']!==null)continue;$u=urlsafe($r['url']);$quick.=$u?'<a href="'.esc($u).'">'.esc($r['label']).'</a>':'<span>'.esc($r['label']).'</span>';}
+    $content=tpl($t,'home',['head_name'=>$s['head_name']?:'Информация о главе района','head_title'=>$s['head_title']],['head_photo'=>$photo?'<img src="'.esc($photo).'" alt="">':'<div class="portrait-placeholder" aria-hidden="true">МО</div>','news'=>cards($news,$t),'quick'=>$quick]);
+}
+$logo=urlsafe($s['logo']);
+echo tpl($t,'main',['title'=>$title,'site_title'=>$s['title'],'subtitle'=>$s['subtitle'],'address'=>$s['address'],'year'=>date('Y'),'theme'=>$t,'version'=>version(),'q'=>$q],['logo'=>$logo?'<img src="'.esc($logo).'" alt="">':'<span class="brand-mark" aria-hidden="true">МО</span>','menu'=>menu_html(menu()),'content'=>$content]);

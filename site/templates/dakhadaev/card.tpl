@@ -1,0 +1,1 @@
+<article class="news-card">{!image!}<div><time>{{date}}</time><h3><a href="{{url}}">{{title}}</a></h3><p>{{excerpt}}</p></div></article>
