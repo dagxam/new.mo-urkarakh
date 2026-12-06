@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 define('CMS_ROOT', dirname(__DIR__));
-define('CMS_VERSION', '0.1.1');
+define('CMS_VERSION', '0.2.0');
 ini_set('display_errors','0');
 header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex, nofollow');
@@ -26,7 +26,7 @@ function rows(string $sql,array $args=[]): array {
     try{$q=$p->prepare($sql);$q->execute($args);return $q->fetchAll();}catch(Throwable $e){error_log('KHAIB CMS: query unavailable');return [];}
 }
 function settings(): array {
-    $s=['title'=>'Муниципальное образование «Дахадаевский район»','subtitle'=>'Официальный сайт администрации','address'=>'Республика Дагестан, Дахадаевский район, с. Уркарах','theme'=>'dakhadaev','head_name'=>'','head_title'=>'Глава муниципального образования','head_photo'=>'','logo'=>''];
+    $s=['title'=>'Муниципальное образование «Дахадаевский район»','subtitle'=>'Официальный сайт администрации','address'=>'Республика Дагестан, Дахадаевский район, с. Уркарах','theme'=>'dakhadaev','head_name'=>'','head_title'=>'Глава муниципального образования','head_photo'=>'','logo'=>'','phone'=>'','email'=>'','hours'=>'','stage_notice'=>'Тестовая версия · архив WordPress пока не перенесён'];
     foreach(rows('SELECT name,value FROM cms_settings') as $r)if(array_key_exists($r['name'],$s))$s[$r['name']]=$r['value'];return $s;
 }
 function themes(): array {
@@ -54,7 +54,9 @@ function menu_html(array $items,?int $parent=null,array $seen=[]): string {
 }
 function page_link(array $r): string {return '/index.php?slug='.rawurlencode($r['slug']);}
 function cards(array $items,string $t): string {
-    if(!$items)return '<p class="empty">Материалы ещё не импортированы из WordPress.</p>';
+    if(!$items)return '<p class="empty">Материалов пока нет.</p>';
     $out='';foreach($items as $r){$photo=urlsafe((string)($r['image']??''));$out.=tpl($t,'card',['title'=>$r['title'],'date'=>substr((string)$r['published_at'],0,10),'url'=>page_link($r),'excerpt'=>$r['excerpt']??''],['image'=>$photo?'<img loading="lazy" src="'.esc($photo).'" alt="">':'']);}return $out;
 }
 function version(): string { $f=CMS_ROOT.'/deploy-version.txt';return is_file($f)?substr(trim((string)file_get_contents($f)),0,7):CMS_VERSION; }
+
+require_once __DIR__.'/modules.php';
