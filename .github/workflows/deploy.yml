@@ -25,7 +25,7 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib, io, os, re
+          import ftplib, io, os, re, secrets, urllib.request, urllib.error
           from pathlib import Path
           host, user, password = (os.environ.get(k, '') for k in ('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD'))
           if not all((host, user, password)):
@@ -48,18 +48,53 @@ jobs:
               ftp.connect(host, 21)
               ftp.login(user, password)
               ftp.set_pasv(True)
-              names = {n.rstrip('/').rsplit('/',1)[-1].lower() for n in ftp.nlst()}
-              if names & {'wp-admin','wp-includes','wp-config.php','mo-urkarakh.ru','www'}:
-                  raise SystemExit('Unsafe FTP root: use an account restricted to the staging document root.')
-              # Require a one-time target marker, created manually on staging only.
-              check = io.BytesIO()
-              try:
-                  ftp.retrbinary('RETR staging-target.txt', check.write)
-              except ftplib.error_perm:
-                  raise SystemExit('Create staging-target.txt in the dedicated staging FTP root first.')
-              if check.getvalue().strip() != b'new.mo-urkarakh.ru':
-                  raise SystemExit('Staging target marker mismatch.')
-              base = ftp.pwd()
+              # Confirm FTP directory maps to the staging HTTPS virtual host
+              # using a fresh random challenge; never overwrite a preexisting probe.
+              initial = ftp.pwd()
+              base = None
+              for candidate in ('.', 'new.mo-urkarakh.ru', 'www/new.mo-urkarakh.ru'):
+                  ftp.cwd(initial)
+                  try:
+                      ftp.cwd(candidate)
+                      names = {n.rstrip('/').rsplit('/',1)[-1].lower() for n in ftp.nlst()}
+                  except ftplib.error_perm:
+                      print('Candidate directory unavailable:', candidate)
+                      continue
+                  if names & {'wp-admin','wp-includes','wp-config.php','mo-urkarakh.ru','www'}:
+                      print('Skipped unsafe candidate:', candidate)
+                      continue
+                  probe = 'khaib-deploy-probe-' + secrets.token_hex(16) + '.txt'
+                  token = secrets.token_hex(32).encode()
+                  if probe in names:
+                      continue
+                  created = False
+                  try:
+                      ftp.storbinary('STOR ' + probe, io.BytesIO(token))
+                      created = True
+                      url = 'https://new.mo-urkarakh.ru/' + probe
+                      class NoRedirect(urllib.request.HTTPRedirectHandler):
+                          def redirect_request(self, req, fp, code, msg, headers, newurl):
+                              return None
+                      opener = urllib.request.build_opener(NoRedirect())
+                      req = urllib.request.Request(url, headers={'Cache-Control':'no-cache','User-Agent':'KHAIB-deploy-check'})
+                      with opener.open(req, timeout=15) as response:
+                          match = response.status == 200 and response.read(1024) == token
+                      if match:
+                          base = ftp.pwd()
+                          print('Verified HTTPS mapping for candidate:', candidate)
+                          break
+                      print('Challenge mismatch for candidate:', candidate)
+                  except (OSError, urllib.error.URLError, ftplib.Error) as exc:
+                      print('Challenge failed:', candidate, type(exc).__name__, str(exc))
+                  finally:
+                      if created:
+                          try:
+                              ftp.delete(probe)
+                          except ftplib.error_perm:
+                              print('Could not remove temporary random challenge file.')
+              if base is None:
+                  raise SystemExit('No FTP candidate verified against https://new.mo-urkarakh.ru/. Check DNS, SSL and FTP home directory. No website files uploaded.')
+              ftp.cwd(base)
               for p, rel in files:
                   if rel.as_posix() in {'staging-target.txt','deploy-version.txt','robots.txt'}:
                       continue
@@ -75,7 +110,7 @@ jobs:
               ftp.cwd(base)
               ftp.storbinary('STOR robots.txt', io.BytesIO(b'User-agent: *\nDisallow: /\n'))
               ftp.storbinary('STOR deploy-version.txt', io.BytesIO((os.environ['GITHUB_SHA']+'\n').encode()))
-          print('FTP upload completed. No remote files deleted.')
+          print('FTP upload completed. Only the temporary verification probe was removed.')
           PY
       - name: Verify deployed revision over HTTPS
         run: |
