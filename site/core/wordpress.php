@@ -52,11 +52,49 @@ function content_batch(PDO $p,PDO $d,string $pre,int $after,int $limit):array{
     }$d->commit();}catch(Throwable $e){$d->rollBack();throw $e;}
     return ['inserted'=>$n,'already_present'=>$skip,'next_after'=>$rows?(int)end($rows)['ID']:$after,'complete'=>count($rows)<$limit];
 }
+
+function relation_batch(PDO $p,PDO $d,string $pre,int $object,int $taxonomy,int $limit):array{
+    $rows=fetch_rows($p,"SELECT * FROM {$pre}term_relationships WHERE object_id>? OR (object_id=? AND term_taxonomy_id>?) ORDER BY object_id,term_taxonomy_id LIMIT $limit",[$object,$object,$taxonomy]);
+    $d->exec("CREATE TABLE IF NOT EXISTS cms_wp_relationships (object_id BIGINT UNSIGNED NOT NULL,term_taxonomy_id BIGINT UNSIGNED NOT NULL,term_order INT NOT NULL,PRIMARY KEY(object_id,term_taxonomy_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $q=$d->prepare('INSERT INTO cms_wp_relationships(object_id,term_taxonomy_id,term_order) VALUES(?,?,?) ON DUPLICATE KEY UPDATE term_order=VALUES(term_order)');
+    $d->beginTransaction();try{foreach($rows as $r)$q->execute([$r['object_id'],$r['term_taxonomy_id'],$r['term_order']]);$d->commit();}catch(Throwable $e){$d->rollBack();throw $e;}
+    $last=$rows?end($rows):['object_id'=>$object,'term_taxonomy_id'=>$taxonomy];
+    return ['processed'=>count($rows),'next_object'=>(int)$last['object_id'],'next_taxonomy'=>(int)$last['term_taxonomy_id'],'complete'=>count($rows)<$limit];
+}
+function menu_inventory(PDO $p,string $pre):array{
+    return fetch_rows($p,"SELECT t.term_id,t.name,t.slug,tt.term_taxonomy_id,COUNT(r.object_id) AS items FROM {$pre}terms t JOIN {$pre}term_taxonomy tt ON tt.term_id=t.term_id LEFT JOIN {$pre}term_relationships r ON r.term_taxonomy_id=tt.term_taxonomy_id WHERE tt.taxonomy='nav_menu' GROUP BY t.term_id,t.name,t.slug,tt.term_taxonomy_id ORDER BY t.term_id");
+}
+function private_media(PDO $p,array $c):array{
+    $src=realpath((string)($c['uploads']??''));$dst=realpath((string)($c['archive_dir']??''));
+    if(empty($c['uploads'])||empty($c['archive_dir'])||!$src||!$dst||!is_dir($src)||!is_dir($dst))throw new RuntimeException('Configure existing private archive directory and source uploads directory.');
+    foreach([$src,CMS_ROOT] as $root)if($dst===$root||str_starts_with($dst,$root.'/')||str_starts_with($root,$dst.'/'))throw new RuntimeException('Archive directory must be separate from source and public root.');
+    $root=realpath($dst);$result=['copied'=>0,'verified_existing'=>0,'bytes'=>0,'conflicts'=>0,'skipped'=>0,'errors'=>0,'source_files'=>0];
+    $it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src,FilesystemIterator::SKIP_DOTS));
+    foreach($it as $entry){
+        if($entry->isLink()||!$entry->isFile()){$result['skipped']++;continue;}
+        $path=$entry->getPathname();$rel=substr($path,strlen($src)+1);$result['source_files']++;
+        if(media_path($rel)===null){$result['skipped']++;continue;}
+        $dir=$root;$parts=explode('/',$rel);$name=array_pop($parts);$ok=true;
+        foreach($parts as $part){$dir.='/'.$part;if(is_link($dir)||(!is_dir($dir)&&!mkdir($dir,0700))){$ok=false;break;}if(realpath($dir)!==$dir){$ok=false;break;}}
+        if(!$ok){$result['errors']++;continue;}
+        $target=$dir.'/'.$name;$hash=hash_file('sha256',$path);if($hash===false){$result['errors']++;continue;}
+        if(is_link($target)){$result['conflicts']++;continue;}
+        if(file_exists($target)){if(is_file($target)&&hash_file('sha256',$target)===$hash)$result['verified_existing']++;else $result['conflicts']++;continue;}
+        $in=fopen($path,'rb');$out=fopen($target,'xb');if(!$in||!$out){if(is_resource($in))fclose($in);if(is_resource($out)){fclose($out);unlink($target);}$result['errors']++;continue;}
+        chmod($target,0600);$bytes=stream_copy_to_stream($in,$out);fclose($in);fclose($out);
+        if($bytes===false||hash_file('sha256',$target)!==$hash||hash_file('sha256',$path)!==$hash){unlink($target);$result['errors']++;continue;}
+        $result['copied']++;$result['bytes']+=$bytes;
+    }return $result;
+}
+
 try{
-    $cmd=$argv[1]??'help';if(!in_array($cmd,['inventory','archive','content'],true)){echo "Commands: inventory | archive TABLE AFTER LIMIT | content AFTER LIMIT\n";exit($cmd==='help'?0:1);}
+    $cmd=$argv[1]??'help';if(!in_array($cmd,['inventory','archive','content','relationships','menus','media-archive'],true)){echo "Commands: inventory | menus | archive TABLE AFTER LIMIT | relationships OBJECT TAXONOMY LIMIT | content AFTER LIMIT | media-archive\n";exit($cmd==='help'?0:1);}
     [$p,$pre,$c]=source();
     if($cmd==='inventory')$r=inventory($p,$pre,$c);
+    elseif($cmd==='menus')$r=menu_inventory($p,$pre);
+    elseif($cmd==='media-archive')$r=private_media($p,$c);
     else{$d=db();if(!$d)throw new RuntimeException('Target DB unavailable');target_guard($p,$d);install_schema($d);
-        $r=$cmd==='archive'?archive_batch($p,$d,$pre,$argv[2]??'',max(0,(int)($argv[3]??0)),max(1,min(500,(int)($argv[4]??100)))):content_batch($p,$d,$pre,max(0,(int)($argv[2]??0)),max(1,min(500,(int)($argv[3]??100))));}
+        if($cmd==='relationships')$r=relation_batch($p,$d,$pre,max(0,(int)($argv[2]??0)),max(0,(int)($argv[3]??0)),max(1,min(500,(int)($argv[4]??100))));
+        else $r=$cmd==='archive'?archive_batch($p,$d,$pre,$argv[2]??'',max(0,(int)($argv[3]??0)),max(1,min(500,(int)($argv[4]??100)))):content_batch($p,$d,$pre,max(0,(int)($argv[2]??0)),max(1,min(500,(int)($argv[3]??100))));}
     echo json_encode($r,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE).PHP_EOL;
 }catch(Throwable $e){fwrite(STDERR,($e instanceof PDOException?'Database error: check configuration and permissions.':$e->getMessage()).PHP_EOL);exit(1);}

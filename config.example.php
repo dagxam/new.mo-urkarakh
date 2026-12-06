@@ -12,6 +12,7 @@ return [
         'user'=>'READ_ONLY_WORDPRESS_USER',
         'password'=>'REPLACE_LOCALLY',
         'prefix'=>'wp_',
-        'uploads'=>'/absolute/path/to/old/wp-content/uploads'
+        'uploads'=>'/absolute/path/to/old/wp-content/uploads',
+        'archive_dir'=>'/absolute/private/non-web-accessible/wordpress-media'
     ]
 ];
