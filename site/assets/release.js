@@ -30,6 +30,7 @@
   };
   const box = el('section', 'khaib-release');
   box.setAttribute('aria-label', 'Обновление сайта');
+  box.setAttribute('role','region');
   box.hidden = true;
   const heading = el('h2', '', 'Доступно обновление');
   const note = el('p', '', defaultNote);
@@ -82,6 +83,7 @@
       note.textContent = defaultNote;
       update.textContent = 'Обновить';
       box.hidden = false;
+      note.textContent = defaultNote + ' Версия ' + next.slice(0,7) + '.';
     } catch {
       // A failure to check does not interrupt the page or imply an update.
     } finally {

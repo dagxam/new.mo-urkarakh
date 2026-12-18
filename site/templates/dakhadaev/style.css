@@ -40,3 +40,17 @@ html:is([data-text-scale="150"],[data-text-scale="200"]) .menu details ul{positi
 .municipal-compact .municipal-index{display:none!important}.municipal-compact .municipal-card{grid-template-columns:minmax(0,1fr) auto}
 .quick-grid a.municipal-card:hover,.quick-grid a.municipal-card:focus-visible{border-color:var(--accent);text-decoration:underline}
 .municipal-card-muted .municipal-label{color:var(--muted)}
+
+:root{--muted:#50647a}
+.quick-grid .municipal-tiles .municipal-card{background:var(--white);padding:1rem;box-shadow:0 3px 12px #163c6510}
+.quick-grid .municipal-panorama .municipal-card{position:relative;isolation:isolate;overflow:hidden;grid-template-columns:1fr auto;align-content:space-between;padding:1rem;min-height:9rem;color:white;background:linear-gradient(125deg,var(--nav),var(--accent))}
+.municipal-panorama .municipal-card:before,.card-style-panorama .card-style-example:before{content:"";position:absolute;inset:30% 0 0;background:#ffffff16;clip-path:polygon(0 95%,30% 38%,41% 55%,70% 8%,100% 63%,100% 100%,0 100%);z-index:-1}
+.quick-grid .municipal-panorama .municipal-index{justify-self:start;background:transparent;color:inherit;border-color:currentColor}
+.municipal-panorama .municipal-label{grid-area:2/1/3/3;color:inherit}
+.municipal-panorama .municipal-arrow{grid-area:1/2;font-size:1.4em}
+.quick-grid .municipal-card:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.high-contrast .quick-grid .municipal-card{background:#000;color:#fff;border:2px solid white;box-shadow:none}
+.high-contrast .quick-grid .municipal-card span{color:white;background:black}
+.high-contrast .municipal-card:before{display:none}
+.high-contrast :focus-visible{outline:3px solid yellow!important}
+@media(forced-colors:active){.municipal-card:before{display:none}}

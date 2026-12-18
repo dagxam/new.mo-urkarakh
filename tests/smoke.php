@@ -74,3 +74,7 @@ try{
     $_SERVER['REQUEST_METHOD']='POST';
     check(str_contains(release_assets(),'data-post-page="true"'),'POST page marked for protection');
 }finally{unlink(CMS_ROOT.'/deploy-version.txt');}
+
+check(!setup_enabled([])&&!setup_enabled(['setup_key'=>'short']),'owner setup disabled without long key');
+check(!setup_enabled(['admin_hash'=>'existing','setup_key'=>str_repeat('x',40)]),'existing owner disables setup');
+check(isset(municipal_card_styles()['panorama']),'mountain cards selectable');

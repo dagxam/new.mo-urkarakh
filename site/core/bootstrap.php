@@ -8,11 +8,12 @@ header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' https:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
 function esc(mixed $s): string { return htmlspecialchars((string)$s, ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
+require_once __DIR__.'/owner.php';
 function cfg(): array {
     static $c=null; if ($c!==null) return $c;
     $file=dirname(CMS_ROOT).'/'.basename(CMS_ROOT).'.config.php';
     $c=is_file($file)?require $file:[];
-    return is_array($c)?$c:[];
+    return $c=owner_config(is_array($c)?$c:[]);
 }
 function db(): ?PDO {
     static $p=null,$tried=false; if($tried)return $p; $tried=true; $c=cfg();
