@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/license.php';
+
 function kh_start_install(array $c):never {
     header('Cache-Control: no-store');
     session_name('KHINSTALL');
@@ -42,12 +44,16 @@ function kh_install(array $c):never {
     if(!empty($c['admin_hash'])||!empty($c['admin_user'])||file_exists(owner_file())||file_exists(CMS_ROOT.'/khconfig.php')){
         http_response_code(409);exit('Проверьте конфигурацию владельца. Повторная установка заблокирована.');
     }
-    if($manual)$key=$c['setup_key'];
+    $customer=KH_CUSTOMER;
+    if($customer!==null){
+        $host=(string)($_SERVER['HTTP_HOST']??'');
+        $key=hash('sha256',json_encode($customer).$host);
+    }elseif($manual)$key=$c['setup_key'];
     else{
         if(!is_file($file))kh_write_once($file,['code'=>bin2hex(random_bytes(20))]);
         if(is_file($file))$key=(require $file)['code']??'';
     }
-    $ready=strlen($key)>=32&&is_writable(CMS_ROOT)&&extension_loaded('pdo_mysql');
+    $ready=($customer===null||function_exists('openssl_verify'))&&strlen($key)>=32&&is_writable(CMS_ROOT)&&extension_loaded('pdo_mysql');
     if(($_SESSION['install_until']??0)<time())unset($_SESSION['install_proof'],$_SESSION['install_db']);
     $proof=hash('sha256',$key);
     $step=($ready&&hash_equals($proof,$_SESSION['install_proof']??''))?(isset($_SESSION['install_db'])?3:2):1;
@@ -60,7 +66,9 @@ function kh_install(array $c):never {
             }
             if((int)kh_field('step')!==$step)kh_next_step();
             if($step===1){
-                if(!hash_equals($key,kh_field('code')))throw new DomainException('Код не подошёл. Скопируйте значение без кавычек.');
+                if($customer!==null){
+                    if(!kh_verify_license(kh_field('code'),$host,$customer))throw new DomainException('Проверьте лицензионный ключ и домен сайта.');
+                }elseif(!hash_equals($key,kh_field('code')))throw new DomainException('Код не подошёл. Скопируйте значение без кавычек.');
                 session_regenerate_id(true);
                 $_SESSION=['csrf'=>bin2hex(random_bytes(32)),'install_proof'=>$proof,'install_until'=>time()+1200];
             }elseif($step===2){
@@ -82,8 +90,9 @@ function kh_install(array $c):never {
                 $db=kh_database($data);
                 install_schema($db);
                 $db->prepare("INSERT INTO cms_settings(name,value) VALUES ('title',?) ON DUPLICATE KEY UPDATE name=name")->execute([$title]);
+                if($customer!==null)$data['license']=['id'=>$customer['id'],'domain'=>$customer['domain']];
                 if(!kh_save($data))throw new DomainException('Не удалось записать khconfig.php. Проверьте права на папку и обновите страницу.');
-                if(is_file($file))@unlink($file);
+                if($customer===null&&is_file($file))@unlink($file);
                 $_SESSION=[];
                 session_destroy();
                 header('Location: /admin/',true,303);
@@ -93,7 +102,7 @@ function kh_install(array $c):never {
         }catch(DomainException $e){$error=$e->getMessage();}
         catch(Throwable $e){$error=$step===2?'Нет подключения. Проверьте параметры MySQL и доступ пользователя к базе.':'Не удалось завершить установку. Проверьте права на создание таблиц и запись файлов.';}
     }
-    $steps=[1=>'Доступ',2=>'База данных',3=>'Владелец'];
+    $steps=[1=>($customer===null?'Доступ':'Лицензия'),2=>'База данных',3=>'Владелец'];
     ?><!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Установка · KHAIB CMS</title><link rel="stylesheet" href="/assets/install.css?v=<?=esc(version())?>"><?=release_assets()?></head>
     <body><main><aside><b>KHAIB <span>CMS</span></b><p>Муниципальный портал</p><ol>
@@ -101,12 +110,18 @@ function kh_install(array $c):never {
     </ol></aside><section><small>УСТАНОВКА &nbsp; / &nbsp; <?=$step?> ИЗ 3</small>
     <?php if($error):?><p role="alert"><?=esc($error)?></p><?php endif;?>
     <form method="post" action="/index.php"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><input type="hidden" name="step" value="<?=$step?>">
-    <?php if(!$ready):?><h1>Проверка сервера</h1><p>Для установки нужны PHP 8.2+, PDO MySQL и запись в корневую папку CMS.</p>
+    <?php if(!$ready):?><h1>Проверка сервера</h1><p>Для установки нужны PHP 8.2+, OpenSSL, PDO MySQL и запись в корневую папку CMS.</p>
     <p><?=extension_loaded('pdo_mysql')?'✓ PDO MySQL':'Включите PDO MySQL'?></p><p><?=is_writable(CMS_ROOT)&&strlen($key)>=32?'✓ Запись доступна':'Проверьте права на запись и создание ключа'?></p><a href="/index.php">Проверить снова</a>
-    <?php elseif($step===1):?><h1>Добро пожаловать</h1><p>Подтвердите доступ к файлам сайта. Это защитит панель от регистрации посторонних.</p>
+    <?php elseif($step===1):?><?php if($customer!==null):?>
+    <h1>Активация KHAIB CMS</h1><p>Лицензия для <strong><?=esc($customer['domain'])?></strong></p>
+    <p>Вставьте ключ из письма продавца. Укажите полный ключ вместе с префиксом KH1.</p>
+    <label>Лицензионный ключ<input name="code" type="password" maxlength="1024" autocomplete="off" required autofocus></label>
+    <button>Активировать →</button>
+    <?php else:?><h1>Добро пожаловать</h1><p>Подтвердите доступ к файлам сайта. Это защитит панель от регистрации посторонних.</p>
     <?php if($manual):?><p>Введите <code>setup_key</code> из действующей конфигурации.</p>
     <?php else:?><p>Через файловый менеджер хостинга или FileZilla откройте <code>kh-install.php</code> рядом с index.php. В браузере этот файл закрыт. Скопируйте значение <code>code</code> между кавычками.</p><?php endif;?>
     <label>Код установки<input name="code" type="password" autocomplete="off" required autofocus></label><button>Продолжить →</button>
+    <?php endif;?>
     <?php elseif($step===2):?><h1>Подключение MySQL</h1><p>Используйте отдельную базу CMS. Таблицы создадутся автоматически на последнем шаге.</p>
     <?php if(!empty($c['dsn'])):?><button name="existing" value="1" formnovalidate>Проверить сохранённое подключение →</button><p>Или задайте новое подключение</p><?php endif;?>
     <div class="pair"><label>Сервер<input name="host" value="<?=esc(kh_field('host')?:'localhost')?>" required></label><label>Порт<input type="number" name="port" min="1" max="65535" value="<?=esc(kh_field('port')?:'3306')?>" required></label></div>

@@ -90,3 +90,13 @@ try{
 
 check(!kh_installed([])&&!kh_installed(['dsn'=>'mysql:host=localhost']),'fresh domain starts installation');
 check(kh_installed(['admin_user'=>'owner','admin_hash'=>'hash']),'configured domain opens public site');
+
+$issuer=openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_RSA,'private_key_bits'=>2048]);
+$public=preg_replace('/-----[^-]+-----|\s/','',openssl_pkey_get_details($issuer)['key']);
+$customer=['domain'=>'test.example','id'=>'1234','public'=>$public];
+openssl_sign("KH1\ntest.example\n1234",$sig,$issuer,OPENSSL_ALGO_SHA256);
+$license='KH1.1234.'.rtrim(strtr(base64_encode($sig),'+/','-_'),'=');
+check(kh_verify_license($license,'TEST.example:443',$customer),'valid domain license');
+check(!kh_verify_license($license,'other.example',$customer),'wrong domain rejected');
+check(!kh_verify_license('KH1.1234.'.base64_encode(str_repeat('a',256)),'test.example',$customer),'invalid signature rejected');
+check(!kh_verify_license($license,'test.example',array_replace($customer,['id'=>'5678'])),'different order rejected');

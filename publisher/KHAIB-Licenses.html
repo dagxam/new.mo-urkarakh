@@ -1,0 +1,94 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>KHAIB • Выпуск лицензий</title>
+<style>body{background:#edf4f6;color:#143653;font:16px/1.5 system-ui;margin:0}main{max-width:680px;margin:4vh auto;padding:24px}header{background:linear-gradient(120deg,#112f50,#09685f);color:white;padding:28px;border-radius:22px}h1{margin:4px 0;font-size:27px}section{margin:16px 0;background:white;box-shadow:0 6px 25px #1232;border-radius:18px;padding:24px}h2{font-size:19px;margin-top:0}input,button,textarea,a{display:block;box-sizing:border-box;width:100%;margin:8px 0 16px;padding:12px;border:1px solid #b1c6d6;border-radius:10px;font:inherit;min-width:0}button,a{background:#09695e;color:white;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}label{font-weight:550}textarea{font:14px monospace;overflow-wrap:anywhere}#notice{position:sticky;bottom:0;background:#143653;color:white;padding:12px;border-radius:12px}small{color:#506478}</style>
+<main><header>KHAIB CMS &nbsp; / &nbsp; ИЗДАТЕЛЬ<h1>Выпуск лицензий</h1>Локальный режим · один заказ на один домен</header>
+<section><h2>01 &nbsp; Ключ издателя</h2><p>Первый запуск — задайте пароль и создайте ключ. Сохраните файл и пароль отдельно. При следующих запусках выберите сохранённый файл и введите пароль.</p>
+<label>Файл издателя<input type="file" id="vault" accept=".json"></label><label>Пароль от 14 символов<input id="pass" type="password" autocomplete="off"></label>
+<button id="init">Создать и скачать ключ издателя</button><small>Никогда не передавайте этот JSON покупателю и не загружайте на хостинг.</small></section>
+<section><h2>02 &nbsp; Заказ</h2><label>Домен без пути<input id="domain" placeholder="site.ru"></label>
+<label>Папка site из чистой копии репозитория<input type="file" id="folder" webkitdirectory multiple></label>
+<small>Выберите на компьютере распакованную папку site. Файлы читаются локально. Для www и поддомена укажите точный адрес.</small><button id="generate">Выпустить лицензию и собрать ZIP</button></section>
+<section hidden id="result"><h2 id="caption"></h2><a id="zip">Скачать CMS</a><label>Лицензионный ключ<textarea id="token" readonly rows="6"></textarea></label><a id="receipt">Скачать ключ в TXT</a>Передайте покупателю ZIP и TXT. Сохраните оба файла для повторной выдачи.</section>
+<div role="status" id="notice">Откройте эту страницу локально в Chrome или Edge.</div></main>
+<script>
+const manifest=["admin/index.php","assets/admin.css","assets/admin.js","assets/install.css","assets/release.css","assets/release.js","assets/site.js","core/admin-modules.php","core/admin-publication.php","core/admin-settings.php","core/bootstrap.php","core/installer.php","core/management.php","core/modules.php","core/owner.php","core/publication.php","core/schema.php","index.html","index.php","media.php","templates/classic/main.tpl","templates/classic/style.css","templates/classic/theme.json","templates/dakhadaev/article.tpl","templates/dakhadaev/card.tpl","templates/dakhadaev/home.tpl","templates/dakhadaev/main.tpl","templates/dakhadaev/style.css","templates/dakhadaev/theme.json","core/license.php"];
+
+const el=id=>document.getElementById(id),enc=s=>new TextEncoder().encode(s),dec=b=>new TextDecoder().decode(b);
+const random=n=>crypto.getRandomValues(new Uint8Array(n)),b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+const algo={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'};
+async function protect(password,salt){
+ const base=await crypto.subtle.importKey('raw',enc(password),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+function link(a,blob,name){
+ if(a.href)URL.revokeObjectURL(a.href);
+ a.href=URL.createObjectURL(blob);a.download=name;
+}
+function archive(files){
+ const chunks=[],dirs=[];let offset=0,dirSize=0;
+ const u16=v=>[v&255,v>>>8&255],u32=v=>[...u16(v),...u16(v>>>16)];
+ for(const [path,data] of files){
+  const name=enc(path);let crc=-1;
+  for(const b of data){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+  const fields=[...u16(20),...u16(0),...u16(0),...u16(0),...u16(33),...u32(~crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0];
+  const header=new Uint8Array([80,75,3,4,...fields,...name]);
+  const dir=new Uint8Array([80,75,1,2,20,0,...fields,...Array(10).fill(0),...u32(offset),...name]);
+  chunks.push(header,data);dirs.push(dir);offset+=header.length+data.length;dirSize+=dir.length;
+ }
+ return new Blob([...chunks,...dirs,new Uint8Array([80,75,5,6,0,0,0,0,...u16(files.size),...u16(files.size),...u32(dirSize),...u32(offset),0,0])],{type:'application/zip'});
+}
+async function run(create){
+ el('result').hidden=true;
+ const password=el('pass').value;
+ if(password.length<14)throw Error('Введите пароль длиной от 14 символов.');
+ const vault=el('vault').files[0];
+ if(create){
+  if(vault)throw Error('Файл уже выбран. Перейдите к выпуску лицензии.');
+  const pair=await crypto.subtle.generateKey({...algo,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
+  const salt=random(16),iv=random(12);
+  const secret=await crypto.subtle.encrypt({name:'AES-GCM',iv},await protect(password,salt),await crypto.subtle.exportKey('pkcs8',pair.privateKey));
+  const a=document.createElement('a');
+  link(a,new Blob([JSON.stringify({salt:b64(salt),iv:b64(iv),secret:b64(secret)})]),'KHAIB-private-'+Date.now()+'.json');a.click();
+  return 'Выберите скачанный JSON в первом поле, чтобы подтвердить сохранение.';
+ }
+ if(!vault)throw Error('Выберите файл ключа издателя.');
+ const raw=el('domain').value.trim().replace(/^https?:\/\//i,'').replace(/\/$/,'');
+ if(!raw||/[\\/:@?#%\s]/.test(raw))throw Error('Введите только домен без пути.');
+ const domain=new URL('https://'+raw).hostname;
+ if(domain.length>253||!domain.includes('.')||!domain.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x)))throw Error('Проверьте домен.');
+ const files=new Map();
+ for(const f of el('folder').files){
+  const path=f.webkitRelativePath.split('/').slice(1).join('/');
+  if(manifest.includes(path))files.set(path,new Uint8Array(await f.arrayBuffer()));
+ }
+ for(const p of manifest)if(!files.has(p))throw Error('Выберите свежую папку site. Отсутствует '+p);
+ const v=JSON.parse(await vault.text());
+ const pk=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(v.iv)},await protect(password,bytes(v.salt)),bytes(v.secret));
+ const key=await crypto.subtle.importKey('pkcs8',pk,algo,true,['sign']);
+ const {n,e,kty}=await crypto.subtle.exportKey('jwk',key);
+ const pub=await crypto.subtle.importKey('jwk',{n,e,kty},algo,true,['verify']);
+ const pem=b64(await crypto.subtle.exportKey('spki',pub));
+ const id=Array.from(random(12),b=>b.toString(16).padStart(2,'0')).join('');
+ const message=enc('KH1\n'+domain+'\n'+id);
+ const sig=await crypto.subtle.sign(algo,key,message);
+ if(!await crypto.subtle.verify(algo,pub,sig,message))throw Error('Ошибка проверки подписи.');
+ const license='KH1.'+id+'.'+b64(sig).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const path='core/license.php',source=dec(files.get(path)),marker='const KH_CUSTOMER = null;';
+ if(!source.includes(marker))throw Error('Нужна исходная копия CMS.');
+ files.set(path,enc(source.replace(marker,"const KH_CUSTOMER = ['domain'=>'"+domain+"','id'=>'"+id+"','public'=>'"+pem+"'];")));
+ const name='KHAIB-'+domain+'-'+id;
+ link(el('zip'),archive(files),name+'.zip');
+ link(el('receipt'),new Blob([license]),name+'.txt');
+ el('caption').textContent=domain+' · '+id;
+ el('token').value=license;el('result').hidden=false;
+ return 'Готово. Скачайте архив и ключ для этого заказа.';
+}
+for(const id of ['init','generate'])el(id).onclick=async()=>{
+ el('init').disabled=el('generate').disabled=true;
+ el('notice').textContent='Подготовка…';
+ try{el('notice').textContent=await run(id==='init')}
+ catch(e){el('notice').textContent=e.name==='OperationError'?'Проверьте пароль и файл издателя.':e.message}
+ finally{el('init').disabled=el('generate').disabled=false}
+};
+</script></html>
