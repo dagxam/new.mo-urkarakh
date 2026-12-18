@@ -1,6 +1,24 @@
 <?php
 declare(strict_types=1);
 
+function kh_start_install(array $c):never {
+    header('Cache-Control: no-store');
+    session_name('KHINSTALL');
+    session_set_cookie_params(['secure'=>true,'httponly'=>true,'samesite'=>'Strict','path'=>'/']);
+    session_start();
+    $_SESSION['csrf']??=bin2hex(random_bytes(32));
+    kh_install($c);
+}
+
+function kh_next_step():never {
+    header('Location: /index.php',true,303);
+    exit;
+}
+
+function kh_field(string $key):string {
+    return is_string($_POST[$key]??null)?trim($_POST[$key]):'';
+}
+
 function kh_database(array $c):PDO {
     $db=new PDO($c['dsn'],$c['db_user'],$c['db_password'],[
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_TIMEOUT=>5,
@@ -34,30 +52,30 @@ function kh_install(array $c):never {
     $proof=hash('sha256',$key);
     $step=($ready&&hash_equals($proof,$_SESSION['install_proof']??''))?(isset($_SESSION['install_db'])?3:2):1;
     if($ready&&$_SERVER['REQUEST_METHOD']==='POST'){
-        if(!hash_equals($_SESSION['csrf'],field('csrf'))){http_response_code(403);exit('Обновите страницу.');}
+        if(!hash_equals($_SESSION['csrf'],kh_field('csrf'))){http_response_code(403);exit('Обновите страницу.');}
         try{
-            if(field('back')==='db'){
+            if(kh_field('back')==='db'){
                 unset($_SESSION['install_db']);
-                redirect_admin();
+                kh_next_step();
             }
-            if((int)field('step')!==$step)redirect_admin();
+            if((int)kh_field('step')!==$step)kh_next_step();
             if($step===1){
-                if(!hash_equals($key,field('code')))throw new DomainException('Код не подошёл. Скопируйте значение без кавычек.');
+                if(!hash_equals($key,kh_field('code')))throw new DomainException('Код не подошёл. Скопируйте значение без кавычек.');
                 session_regenerate_id(true);
                 $_SESSION=['csrf'=>bin2hex(random_bytes(32)),'install_proof'=>$proof,'install_until'=>time()+1200];
             }elseif($step===2){
-                if(field('existing')==='1'&&!empty($c['dsn'])){
+                if(kh_field('existing')==='1'&&!empty($c['dsn'])){
                     $data=['dsn'=>$c['dsn'],'db_user'=>$c['db_user']??'','db_password'=>$c['db_password']??''];
                 }else{
-                    $host=field('host');$name=field('db');$port=(int)field('port');
-                    if(!preg_match('/^[a-zA-Z0-9.-]+$/D',$host)||!preg_match('/^[a-zA-Z0-9_-]+$/D',$name)||$port<1||$port>65535||field('login')==='')
+                    $host=kh_field('host');$name=kh_field('db');$port=(int)kh_field('port');
+                    if(!preg_match('/^[a-zA-Z0-9.-]+$/D',$host)||!preg_match('/^[a-zA-Z0-9_-]+$/D',$name)||$port<1||$port>65535||kh_field('login')==='')
                         throw new DomainException('Проверьте адрес сервера, порт, имя базы и пользователя.');
-                    $data=['dsn'=>"mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4",'db_user'=>field('login'),'db_password'=>(string)($_POST['dbpass']??'')];
+                    $data=['dsn'=>"mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4",'db_user'=>kh_field('login'),'db_password'=>(string)($_POST['dbpass']??'')];
                 }
                 kh_database(array_replace($c,$data));
                 $_SESSION['install_db']=$data;
             }else{
-                $user=field('user');$pass=(string)($_POST['password']??'');$title=field('title');
+                $user=kh_field('user');$pass=(string)($_POST['password']??'');$title=kh_field('title');
                 if(!preg_match('/^[a-zA-Z0-9._-]{3,48}$/D',$user)||strlen($pass)<14||strlen($pass)>72||str_contains($pass,"\0")||$pass!==($_POST['repeat']??'')||$title===''||strlen($title)>500)
                     throw new DomainException('Проверьте название, логин и совпадение паролей. Пароль должен занимать от 14 до 72 байт.');
                 $data=array_replace($c,$_SESSION['install_db'],['admin_user'=>$user,'admin_hash'=>password_hash($pass,PASSWORD_DEFAULT)]);
@@ -66,10 +84,12 @@ function kh_install(array $c):never {
                 $db->prepare("INSERT INTO cms_settings(name,value) VALUES ('title',?) ON DUPLICATE KEY UPDATE name=name")->execute([$title]);
                 if(!kh_save($data))throw new DomainException('Не удалось записать khconfig.php. Проверьте права на папку и обновите страницу.');
                 if(is_file($file))@unlink($file);
-                session_regenerate_id(true);
-                $_SESSION=['flash'=>'Установка завершена. Войдите с созданным логином и паролем.'];
+                $_SESSION=[];
+                session_destroy();
+                header('Location: /admin/',true,303);
+                exit;
             }
-            redirect_admin();
+            kh_next_step();
         }catch(DomainException $e){$error=$e->getMessage();}
         catch(Throwable $e){$error=$step===2?'Нет подключения. Проверьте параметры MySQL и доступ пользователя к базе.':'Не удалось завершить установку. Проверьте права на создание таблиц и запись файлов.';}
     }
@@ -80,19 +100,19 @@ function kh_install(array $c):never {
     <?php foreach($steps as $i=>$label):?><li <?=$i===$step?'aria-current="step"':''?>><span><?=$i<$step?'✓':'0'.$i?></span><?=$label?></li><?php endforeach;?>
     </ol></aside><section><small>УСТАНОВКА &nbsp; / &nbsp; <?=$step?> ИЗ 3</small>
     <?php if($error):?><p role="alert"><?=esc($error)?></p><?php endif;?>
-    <form method="post"><?=csrf_input()?><input type="hidden" name="step" value="<?=$step?>">
+    <form method="post" action="/index.php"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><input type="hidden" name="step" value="<?=$step?>">
     <?php if(!$ready):?><h1>Проверка сервера</h1><p>Для установки нужны PHP 8.2+, PDO MySQL и запись в корневую папку CMS.</p>
-    <p><?=extension_loaded('pdo_mysql')?'✓ PDO MySQL':'Включите PDO MySQL'?></p><p><?=is_writable(CMS_ROOT)&&strlen($key)>=32?'✓ Запись доступна':'Проверьте права на запись и создание ключа'?></p><a href="/admin/">Проверить снова</a>
+    <p><?=extension_loaded('pdo_mysql')?'✓ PDO MySQL':'Включите PDO MySQL'?></p><p><?=is_writable(CMS_ROOT)&&strlen($key)>=32?'✓ Запись доступна':'Проверьте права на запись и создание ключа'?></p><a href="/index.php">Проверить снова</a>
     <?php elseif($step===1):?><h1>Добро пожаловать</h1><p>Подтвердите доступ к файлам сайта. Это защитит панель от регистрации посторонних.</p>
     <?php if($manual):?><p>Введите <code>setup_key</code> из действующей конфигурации.</p>
-    <?php else:?><p>В файловом менеджере откройте <code>kh-install.php</code> в папке сайта. Скопируйте значение <code>code</code> между кавычками.</p><?php endif;?>
+    <?php else:?><p>Через файловый менеджер хостинга или FileZilla откройте <code>kh-install.php</code> рядом с index.php. В браузере этот файл закрыт. Скопируйте значение <code>code</code> между кавычками.</p><?php endif;?>
     <label>Код установки<input name="code" type="password" autocomplete="off" required autofocus></label><button>Продолжить →</button>
     <?php elseif($step===2):?><h1>Подключение MySQL</h1><p>Используйте отдельную базу CMS. Таблицы создадутся автоматически на последнем шаге.</p>
     <?php if(!empty($c['dsn'])):?><button name="existing" value="1" formnovalidate>Проверить сохранённое подключение →</button><p>Или задайте новое подключение</p><?php endif;?>
-    <div class="pair"><label>Сервер<input name="host" value="<?=esc(field('host')?:'localhost')?>" required></label><label>Порт<input type="number" name="port" min="1" max="65535" value="<?=esc(field('port')?:'3306')?>" required></label></div>
-    <label>Имя базы<input name="db" value="<?=esc(field('db'))?>" required></label><label>Пользователь базы<input name="login" value="<?=esc(field('login'))?>" required></label><label>Пароль базы<input name="dbpass" type="password" autocomplete="off"></label><button>Проверить подключение →</button>
+    <div class="pair"><label>Сервер<input name="host" value="<?=esc(kh_field('host')?:'localhost')?>" required></label><label>Порт<input type="number" name="port" min="1" max="65535" value="<?=esc(kh_field('port')?:'3306')?>" required></label></div>
+    <label>Имя базы<input name="db" value="<?=esc(kh_field('db'))?>" required></label><label>Пользователь базы<input name="login" value="<?=esc(kh_field('login'))?>" required></label><label>Пароль базы<input name="dbpass" type="password" autocomplete="off"></label><button>Проверить подключение →</button>
     <?php else:?><h1>Настройка портала</h1><p>Соединение установлено. Если название уже сохранено в базе, оно останется прежним.</p>
-    <label>Название муниципалитета<input name="title" value="<?=esc(field('title')?:settings()['title'])?>" required></label>
+    <label>Название муниципалитета<input name="title" value="<?=esc(kh_field('title')?:settings()['title'])?>" required></label>
     <label>Логин владельца<input name="user" autocomplete="username" pattern="[A-Za-z0-9._\-]{3,48}" required></label>
     <label>Пароль · от 14 символов<input name="password" type="password" minlength="14" maxlength="72" autocomplete="new-password" required></label>
     <label>Повторите пароль<input name="repeat" type="password" autocomplete="new-password" required></label>

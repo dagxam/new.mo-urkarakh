@@ -98,3 +98,7 @@ function admin_identity(array $settings): string {
     $mark=$url!==''?'<img src="'.esc($url).'" alt="" width="44" height="44">':'<span class="admin-brand-mark" aria-hidden="true">МО</span>';
     return '<a class="admin-brand" href="/admin/">'.$mark.'<span class="admin-brand-copy"><strong>'.esc($title).'</strong><small>Панель управления</small></span></a>';
 }
+
+function kh_installed(array $config):bool {
+    return !empty($config['admin_user']) && !empty($config['admin_hash']);
+}

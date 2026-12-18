@@ -2,6 +2,10 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/core/bootstrap.php';require CMS_ROOT.'/core/schema.php';require CMS_ROOT.'/core/admin-modules.php';require CMS_ROOT.'/core/management.php';require CMS_ROOT.'/core/admin-publication.php';require CMS_ROOT.'/core/admin-settings.php';
 header('Cache-Control: no-store');
+if(!kh_installed(cfg())){
+    header('Location: /index.php',true,303);
+    exit;
+}
 session_set_cookie_params(['secure'=>true,'httponly'=>true,'samesite'=>'Strict','path'=>'/admin/']);
 session_start();$c=cfg();if(!empty($_SESSION['last_activity'])&&time()-(int)$_SESSION['last_activity']>3600){$_SESSION=[];session_regenerate_id(true);}$_SESSION['last_activity']=time();validate_session_account();$configured=!empty($c['admin_hash'])&&!empty($c['admin_user']);
 $_SESSION['csrf']??=bin2hex(random_bytes(32));$csrf=$_SESSION['csrf'];$msg=(string)($_SESSION['flash']??'');unset($_SESSION['flash']);$err='';
@@ -9,10 +13,7 @@ function field(string $key):string{return trim((string)($_POST[$key]??''));}
 function csrf_input():string{return '<input type="hidden" name="csrf" value="'.esc($_SESSION['csrf']).'">';}
 function exec_sql(string $sql,array $args=[]):void{$p=db();if(!$p)throw new RuntimeException('Подключите отдельную базу данных');$p->prepare($sql)->execute($args);}
 function redirect_admin(string $to=''):never{header('Location: /admin/'.($to?'?view='.$to:''),true,303);exit;}
-if(!$configured){
-    require CMS_ROOT.'/core/installer.php';
-    kh_install($c);
-}
+
 if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!hash_equals($csrf,(string)($_POST['csrf']??''))){http_response_code(403);exit('Недействительный запрос');}
     $action=field('action');

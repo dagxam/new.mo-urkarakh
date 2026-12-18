@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/core/bootstrap.php';
+if(!kh_installed(cfg())){
+    require CMS_ROOT.'/core/schema.php';
+    require CMS_ROOT.'/core/installer.php';
+    kh_start_install(cfg());
+}
 header('Cache-Control: no-cache');
 $s=settings();$t=theme($s);$title=$s['title'];$content='';$slug=(string)($_GET['slug']??'');$q=trim((string)($_GET['q']??''));$type=(string)($_GET['type']??'');$category=(string)($_GET['category']??'');
 $home=$slug===''&&$q===''&&!in_array($type,['news','page','document'],true);

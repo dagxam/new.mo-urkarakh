@@ -87,3 +87,6 @@ try{
     check(!kh_write_once($fixture,['title'=>'changed']),'config overwrite refused');
     check((require $fixture)['title']==="Район '1'",'config round trip');
 }finally{if(is_file($fixture))unlink($fixture);}
+
+check(!kh_installed([])&&!kh_installed(['dsn'=>'mysql:host=localhost']),'fresh domain starts installation');
+check(kh_installed(['admin_user'=>'owner','admin_hash'=>'hash']),'configured domain opens public site');
