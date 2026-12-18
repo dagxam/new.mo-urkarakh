@@ -64,3 +64,13 @@ require CMS_ROOT.'/core/admin-settings.php';
 $adminHub=admin_settings_hub(false);$ownerHub=admin_settings_hub(true);
 foreach(['appearance','publication','menu','media'] as $view)check(str_contains($adminHub,'?view='.$view),'settings hub links '.$view);
 foreach(['templates','users'] as $view)check(!str_contains($adminHub,'?view='.$view)&&str_contains($ownerHub,'?view='.$view),'settings hub respects owner role for '.$view);
+$releaseFixture=str_repeat('a',40);
+if(is_file(CMS_ROOT.'/deploy-version.txt'))throw new RuntimeException('Run this smoke test in a clean checkout, not a deployed web root.');
+file_put_contents(CMS_ROOT.'/deploy-version.txt',$releaseFixture."\n");
+try{
+    check(release_id()===$releaseFixture&&version()==='aaaaaaa','valid full deployed version with short display');
+    check(str_contains(release_assets(),'data-khaib-release="'.$releaseFixture.'"'),'release assets carry the rendered version');
+    check(str_contains(tpl('dakhadaev','main'),'/assets/release.js?v='.$releaseFixture),'release notice injected in public layout');
+    $_SERVER['REQUEST_METHOD']='POST';
+    check(str_contains(release_assets(),'data-post-page="true"'),'POST page marked for protection');
+}finally{unlink(CMS_ROOT.'/deploy-version.txt');}

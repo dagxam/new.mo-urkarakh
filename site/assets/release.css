@@ -1,0 +1,18 @@
+.khaib-release[hidden]{display:none}
+.khaib-release{
+ position:fixed;inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) auto;
+ z-index:1000;width:min(27rem,calc(100% - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
+ overflow:auto;box-sizing:border-box;padding:.85rem 1rem;border:2px solid #28756a;border-radius:.75rem;
+ background:#fff;color:#152f36;box-shadow:0 10px 35px #0e223044;font:inherit;overflow-wrap:anywhere
+}
+.khaib-release h2{color:inherit;margin:0 0 .4rem;font-size:1.04rem;line-height:1.25}
+.khaib-release p{color:inherit;margin:0 0 .7rem;font-size:.88rem;line-height:1.35}
+.khaib-release-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.khaib-release-actions button{
+ font:inherit;font-weight:700;line-height:1.2;min-height:44px;max-width:100%;
+ padding:.45rem .7rem;border-radius:.4rem;border:1px solid #235b53;cursor:pointer;white-space:normal
+}
+.khaib-release-actions .khaib-release-primary{background:#145e52;color:#fff}
+.khaib-release-actions .khaib-release-secondary{background:#fff;color:#154238}
+.khaib-release-actions button:focus-visible{outline:2px solid #112f68;outline-offset:3px}
+@media(forced-colors:active){.khaib-release,.khaib-release-actions button{border-color:CanvasText}}

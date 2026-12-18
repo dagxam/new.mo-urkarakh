@@ -38,7 +38,12 @@ function tpl(string $theme,string $name,array $vars=[],array $html=[]): string {
     $f=CMS_ROOT.'/templates/'.$theme.'/'.$name.'.tpl';
     if(!is_file($f))$f=CMS_ROOT.'/templates/dakhadaev/'.$name.'.tpl';
     $source=template_override($theme,$name)??(string)file_get_contents($f);
-    return preg_replace_callback('/\{\{([a-z_]+)\}\}|\{\!([a-z_]+)\!\}/',fn($m)=>isset($m[2])&&$m[2]!==''?($html[$m[2]]??''):esc($vars[$m[1]]??''),$source);
+    $rendered=preg_replace_callback('/\{\{([a-z_]+)\}\}|\{\!([a-z_]+)\!\}/',fn($m)=>isset($m[2])&&$m[2]!==''?($html[$m[2]]??''):esc($vars[$m[1]]??''),$source);
+    if($name==='main'&&($assets=release_assets())!==''){
+        $end=stripos($rendered,'</head>');
+        if($end!==false)$rendered=substr_replace($rendered,$assets."\n",$end,0);
+    }
+    return $rendered;
 }
 function urlsafe(string $url): string {
     if($url!==''&&$url[0]==='/'&&!str_starts_with($url,'//')&&!str_contains($url,'\\')&&!preg_match('/[\x00-\x20]/',$url))return $url;
@@ -58,7 +63,25 @@ function cards(array $items,string $t): string {
     if(!$items)return '<p class="empty">Материалов пока нет.</p>';
     $out='';foreach($items as $r){$photo=urlsafe((string)($r['image']??''));$out.=tpl($t,'card',['title'=>$r['title'],'date'=>substr((string)$r['published_at'],0,10),'url'=>page_link($r),'excerpt'=>$r['excerpt']??''],['image'=>$photo?'<img loading="lazy" src="'.esc($photo).'" alt="">':'']);}return $out;
 }
-function version(): string { $f=CMS_ROOT.'/deploy-version.txt';return is_file($f)?substr(trim((string)file_get_contents($f)),0,7):CMS_VERSION; }
+function release_id(): ?string {
+    static $read=false,$id=null;
+    if(!$read){
+        $read=true;$file=CMS_ROOT.'/deploy-version.txt';
+        if(is_file($file)){
+            $value=trim((string)file_get_contents($file,false,null,0,128));
+            if(preg_match('/^[a-f0-9]{40}$/D',$value))$id=$value;
+        }
+    }
+    return $id;
+}
+function version(): string {return ($id=release_id())!==null?substr($id,0,7):CMS_VERSION; }
+
+function release_assets(): string {
+    $id=release_id();if($id===null)return '';
+    $v=esc($id);
+    $post=($_SERVER['REQUEST_METHOD']??'GET')==='POST'?' data-post-page="true"':'';
+    return '<link rel="stylesheet" href="/assets/release.css?v='.$v.'"><script src="/assets/release.js?v='.$v.'" data-khaib-release="'.$v.'"'.$post.' defer></script>';
+}
 
 require_once __DIR__.'/modules.php';
 require_once __DIR__.'/publication.php';
