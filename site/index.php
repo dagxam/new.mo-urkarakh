@@ -18,9 +18,9 @@ if($home&&($_GET['view']??'')==='official'){
     $content='<section class="panel"><h1>'.esc($title).'</h1><div class="news-grid">'.cards($r,$t).'</div><nav class="pages">'.$nav.'</nav></section>';
 }else{
     $pub=publication_settings();$photo=urlsafe($s['head_photo']);$news=rows("SELECT * FROM cms_content WHERE kind='news' AND status='published' AND published_at<=NOW() ORDER BY published_at DESC,id DESC LIMIT ".(int)$pub['news_count']);
-    $quick='';foreach(array_slice(menu(),0,21) as $r){if($r['parent_id']!==null)continue;$u=urlsafe($r['url']);$quick.=$u?'<a href="'.esc($u).'">'.esc($r['label']).'</a>':'<span>'.esc($r['label']).'</span>';}
+    $quick=municipal_cards(menu(),$pub['quick_style']);
     $official=publication_cards($pub['links']);
-    $content=tpl($t,'home',['head_name'=>$s['head_name']?:'Информация о главе района','head_title'=>$s['head_title']],['head_photo'=>$photo?'<img src="'.esc($photo).'" alt="">':'<div class="portrait-placeholder" aria-hidden="true">МО</div>','news'=>cards($news,$t),'quick'=>$quick,'categories'=>public_categories(),'official'=>$official?'<section class="panel official-directory"><div class="section-title"><h2>Официальные сведения</h2><a href="/index.php?view=official">Все разделы →</a></div><div class="official-grid">'.$official.'</div></section>':'']);
+    $content=tpl($t,'home',['head_name'=>$s['head_name']?:'Информация о главе района','head_title'=>$s['head_title'],'quick_title'=>$pub['quick_title']],['head_photo'=>$photo?'<img src="'.esc($photo).'" alt="">':'<div class="portrait-placeholder" aria-hidden="true">МО</div>','news'=>cards($news,$t),'quick'=>$quick,'categories'=>public_categories(),'official'=>$official?'<section class="panel official-directory"><div class="section-title"><h2>Официальные сведения</h2><a href="/index.php?view=official">Все разделы →</a></div><div class="official-grid">'.$official.'</div></section>':'']);
     $hidden=[];
     foreach(['head','quick','resources'] as $key)if(!$pub['show_'.$key])$hidden[]='hide-'.$key;
     if($hidden)$content='<div class="'.esc(implode(' ',$hidden)).'">'.$content.'</div>';

@@ -5,7 +5,12 @@ function publication_admin_save(): void {
     if(!can_admin())throw new RuntimeException('Недостаточно прав.');
     $count=filter_var(field('news_count'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>12]]);
     if($count===false)throw new RuntimeException('Количество новостей: от 1 до 12.');
-    $data=['news_count'=>$count,'links'=>[]];
+    $old=null;
+    if(!isset($_POST['quick_style'])||!isset($_POST['quick_title']))$old=publication_settings();
+    $style=$old!==null&&!isset($_POST['quick_style'])?$old['quick_style']:field('quick_style');
+    $title=$old!==null&&!isset($_POST['quick_title'])?$old['quick_title']:field('quick_title');
+    if(!isset(municipal_card_styles()[$style])||$title===''||strlen($title)>240)throw new RuntimeException('Проверьте заголовок и вид карточек.');
+    $data=['news_count'=>$count,'quick_style'=>$style,'quick_title'=>$title,'links'=>[]];
     foreach(['show_head','show_quick','show_resources'] as $key)$data[$key]=field($key)==='1';
     foreach(publication_sections() as $key=>[$title]){
         $value=field('publication_'.$key);
@@ -27,6 +32,12 @@ function publication_admin_view(): void {
     foreach(['show_head'=>'Глава района','show_quick'=>'Разделы администрации','show_resources'=>'Ссылки на официальные ресурсы'] as $key=>$label){
         echo '<label><input type="checkbox" name="'.$key.'" value="1"'.($s[$key]?' checked':'').'> '.esc($label).'</label>';
     }
+    input('Заголовок блока разделов','quick_title',$s['quick_title']);
+    echo '<fieldset class="card-style-control"><legend>Вид карточек разделов администрации</legend><div class="card-style-options">';
+    foreach(municipal_card_styles() as $key=>[$label,$detail]){
+        echo '<label class="card-style-option card-style-'.esc($key).'"><input type="radio" name="quick_style" value="'.esc($key).'"'.($s['quick_style']===$key?' checked':'').' required><span><strong>'.esc($label).'</strong><small>'.esc($detail).'</small><span class="card-style-example" aria-hidden="true">01&nbsp; Раздел →</span></span></label>';
+    }
+    echo '</div><p>Названия, порядок и ссылки карточек берутся из <a href="?view=menu">главного меню</a>. Подразделы остаются в меню.</p></fieldset>';
     echo '</fieldset><fieldset><legend>Официальные разделы</legend><p>Укажите адрес опубликованной страницы CMS или официальный HTTPS-адрес. Пустые ссылки не показываются. Для электронной приёмной укажите только согласованный канал с идентификацией; сайт не принимает обращения через обычную форму.</p><p>Для документов используйте файл с доступной разметкой или опубликуйте доступную текстовую версию рядом с файлом. Указывайте тип и содержание в названии ссылки.</p>';
     foreach(publication_sections() as $key=>[$label,$detail]){
         input($label,'publication_'.$key,$s['links'][$key]??'');

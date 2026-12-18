@@ -46,3 +46,17 @@ unset($GLOBALS['publication_test_fields']['publication_reception']);
 publication_admin_save();
 $saved=json_decode($GLOBALS['publication_test_writes'][0][1][0],true);
 check(count($GLOBALS['publication_test_writes'])===1&&$saved['news_count']===4&&$saved['show_quick']===true&&$saved['show_head']===false&&$saved['links']['acts']==='/index.php?slug=acts','administrator saves settings in a single write');
+check(isset(municipal_card_styles()['tiles'],municipal_card_styles()['outline'],municipal_card_styles()['compact']),'three selectable card styles');
+$menuCards=[['id'=>1,'parent_id'=>null,'url'=>'/index.php?type=page','label'=>'Раздел & один'],['id'=>2,'parent_id'=>1,'url'=>'/two','label'=>'Подраздел'],['id'=>3,'parent_id'=>null,'url'=>'javascript:alert(1)','label'=>'Пока нет страницы']];
+foreach(array_keys(municipal_card_styles()) as $style){
+    $cards=municipal_cards($menuCards,$style);
+    check(str_contains($cards,'municipal-'.$style)&&str_contains($cards,'Раздел &amp; один')&&!str_contains($cards,'Подраздел')&&!str_contains($cards,'javascript:')&&substr_count($cards,'href=')===1,'section cards '.$style);
+}
+check(str_contains(municipal_cards($menuCards,'bad'),'municipal-tiles'),'unknown card style falls back to tiles');
+check(str_contains(admin_identity(['title'=>'Район & город','admin_logo'=>'/media.php?id=5']),'Район &amp; город')&&str_contains(admin_identity(['title'=>'Район','admin_logo'=>'/media.php?id=5']),'src="/media.php?id=5"'),'separate admin logo and municipality title');
+check(!str_contains(admin_identity(['title'=>'<Test>','admin_logo'=>'javascript:alert(1)']),'javascript:')&&str_contains(admin_identity(['title'=>'<Test>','admin_logo'=>'']),'&lt;Test&gt;'),'admin identity escaping and fallback');
+$_POST=['quick_style'=>'outline','quick_title'=>'Районные разделы'];
+$GLOBALS['publication_test_fields']+=['quick_style'=>'outline','quick_title'=>'Районные разделы'];
+publication_admin_save();
+$saved=json_decode($GLOBALS['publication_test_writes'][1][1][0],true);
+check($saved['quick_style']==='outline'&&$saved['quick_title']==='Районные разделы','card style and title included in admin settings');

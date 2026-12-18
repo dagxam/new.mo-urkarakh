@@ -26,3 +26,17 @@ html:is([data-text-scale="150"],[data-text-scale="200"]) .menu details ul{positi
 .official-grid{margin-top:1rem}
 .official-card a{text-underline-offset:.18em}
 .official-card a:hover{text-decoration:underline}
+/* Top-level municipal sections use the same menu data in each display style. */
+.quick-grid>.municipal-cards{grid-column:1/-1}
+.municipal-cards{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem}
+.municipal-cards li{min-width:0;display:flex}
+.quick-grid .municipal-card,.municipal-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-content:center;align-items:center;gap:.55rem;width:100%;min-height:4.7rem;padding:.7rem;border:1px solid var(--line);border-radius:.7rem;background:var(--bg);color:var(--ink);font-weight:650;font-size:1rem}
+.quick-grid .municipal-card span,.municipal-card span{display:inline;min-height:0;padding:0;background:transparent;border:0;border-radius:0;color:inherit;font-size:inherit}
+.quick-grid .municipal-card .municipal-index,.municipal-card .municipal-index{display:grid;place-items:center;min-width:1.9rem;min-height:1.9rem;border:1px solid var(--line);border-radius:.45rem;color:var(--accent);font-size:.76em;background:var(--white)}
+.municipal-label{overflow-wrap:anywhere}.municipal-arrow{justify-self:end}
+.municipal-tiles .municipal-card{border-inline-start:.26rem solid var(--accent)}
+.municipal-outline .municipal-card{background:var(--white);border-color:var(--accent);border-radius:.35rem}
+.municipal-compact{gap:.4rem}.municipal-compact .municipal-card{min-height:2.9rem;padding:.4rem .55rem;border-radius:.35rem}
+.municipal-compact .municipal-index{display:none!important}.municipal-compact .municipal-card{grid-template-columns:minmax(0,1fr) auto}
+.quick-grid a.municipal-card:hover,.quick-grid a.municipal-card:focus-visible{border-color:var(--accent);text-decoration:underline}
+.municipal-card-muted .municipal-label{color:var(--muted)}

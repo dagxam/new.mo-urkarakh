@@ -26,7 +26,7 @@ function rows(string $sql,array $args=[]): array {
     try{$q=$p->prepare($sql);$q->execute($args);return $q->fetchAll();}catch(Throwable $e){error_log('KHAIB CMS: query unavailable');return [];}
 }
 function settings(): array {
-    $s=['title'=>'Муниципальное образование «Дахадаевский район»','subtitle'=>'Официальный сайт администрации','address'=>'Республика Дагестан, Дахадаевский район, с. Уркарах','theme'=>'dakhadaev','head_name'=>'','head_title'=>'Глава муниципального образования','head_photo'=>'','logo'=>'','phone'=>'','email'=>'','hours'=>'','stage_notice'=>'Тестовая версия · архив WordPress пока не перенесён'];
+    $s=['title'=>'Муниципальное образование «Дахадаевский район»','subtitle'=>'Официальный сайт администрации','address'=>'Республика Дагестан, Дахадаевский район, с. Уркарах','theme'=>'dakhadaev','head_name'=>'','head_title'=>'Глава муниципального образования','head_photo'=>'','logo'=>'','admin_logo'=>'','phone'=>'','email'=>'','hours'=>'','stage_notice'=>'Тестовая версия · архив WordPress пока не перенесён'];
     foreach(rows('SELECT name,value FROM cms_settings') as $r)if(array_key_exists($r['name'],$s))$s[$r['name']]=$r['value'];return $s;
 }
 function themes(): array {
@@ -62,3 +62,10 @@ function version(): string { $f=CMS_ROOT.'/deploy-version.txt';return is_file($f
 
 require_once __DIR__.'/modules.php';
 require_once __DIR__.'/publication.php';
+
+function admin_identity(array $settings): string {
+    $title=(string)($settings['title']??'');
+    $url=urlsafe((string)($settings['admin_logo']??''));
+    $mark=$url!==''?'<img src="'.esc($url).'" alt="" width="44" height="44">':'<span class="admin-brand-mark" aria-hidden="true">МО</span>';
+    return '<a class="admin-brand" href="/admin/">'.$mark.'<span class="admin-brand-copy"><strong>'.esc($title).'</strong><small>Панель управления</small></span></a>';
+}
