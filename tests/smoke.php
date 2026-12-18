@@ -103,3 +103,12 @@ check(!kh_verify_license($license,'test.example',array_replace($customer,['id'=>
 
 $siteCustomer=kh_customer();
 check($siteCustomer===null||($siteCustomer['domain']==='new.mo-urkarakh.ru'&&strlen($siteCustomer['public'])===392),'separate public license record');
+
+$exampleToken='KH3.5f714acf7488f0718b1c0113.BisrQLaOjkNny-yxRPyDEXv8bdd_GNCNDT4JlM0sCvsnns03nTznywL9ngRpyXp8I8UfEHWyxJYDLelRiwkjCDYAuA-H9WMUnYM1cj2H54l2wps89Z9Vsgjj1Z6v6fs4bBTEoKa7scxSyAygMOusgZQF_WRNVKLuhpqZ6R30n-tgKJyxKSCXUxh1wRGRFkkFF10xp96t-WFAUYDn_3_U-zhpnDz1vUzD8ixcUR7XIjrpiAo_MLiNOsEl8v-W1thOnEfk_GcHeVGQ5qrePbFA6u71dGr7P0l8djgF-4Wm2vMJfudPIo8xeMm4qVrdmk4GP4kWYv5OxhX7-RAc_DMGZQ';
+check(kh_activate($exampleToken,'EXAMPLE.org:443',null)['version']===3,'Desktop v3 license accepted for example.org');
+check(kh_activate($license,'test.example',$customer)['version']===1,'legacy activation preserved');
+foreach([[$exampleToken,'other.example'],[substr($exampleToken,0,50),'example.org'],[substr_replace($exampleToken,'00',40,2),'example.org']] as [$input,$host]){
+    $rejected=false;
+    try{kh_activate($input,$host,null);}catch(DomainException $ex){$rejected=true;}
+    check($rejected,'reject invalid domain or modified KH3 token');
+}
