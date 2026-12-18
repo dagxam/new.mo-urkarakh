@@ -9,18 +9,15 @@ function field(string $key):string{return trim((string)($_POST[$key]??''));}
 function csrf_input():string{return '<input type="hidden" name="csrf" value="'.esc($_SESSION['csrf']).'">';}
 function exec_sql(string $sql,array $args=[]):void{$p=db();if(!$p)throw new RuntimeException('Подключите отдельную базу данных');$p->prepare($sql)->execute($args);}
 function redirect_admin(string $to=''):never{header('Location: /admin/'.($to?'?view='.$to:''),true,303);exit;}
+if(!$configured){
+    require CMS_ROOT.'/core/installer.php';
+    kh_install($c);
+}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!hash_equals($csrf,(string)($_POST['csrf']??''))){http_response_code(403);exit('Недействительный запрос');}
     $action=field('action');
-    if($action==='setup'&&!$configured){
-        if(create_owner($c,field('setup_key'),field('user'),(string)($_POST['password']??''))){
-            session_regenerate_id(true);
-            $_SESSION=['flash'=>'Владелец создан. Удалите setup_key из конфигурации и войдите.'];
-            redirect_admin();
-        }
-        $err='Проверьте ключ, логин, длину пароля и права на запись в каталог конфигурации.';
-    }
-    elseif($action==='login'&&$configured){if(($_SESSION['retry_at']??0)>time()){$err='Повторите попытку позже.';}elseif(hash_equals((string)$c['admin_user'],field('user'))&&password_verify((string)($_POST['password']??''),(string)$c['admin_hash'])){session_regenerate_id(true);$_SESSION['admin']=true;$_SESSION['role']='root';$_SESSION['actor']=$c['admin_user'];unset($_SESSION['user_id']);$_SESSION['csrf']=bin2hex(random_bytes(32));redirect_admin();}elseif($user=authenticate_editor(field('user'),(string)($_POST['password']??''))){session_regenerate_id(true);$_SESSION['admin']=true;$_SESSION['user_id']=$user['id'];$_SESSION['role']=$user['role'];$_SESSION['actor']=$user['actor'];$_SESSION['csrf']=bin2hex(random_bytes(32));redirect_admin();}else{$_SESSION['retry_at']=time()+3;$err='Неверные данные.';}}
+    if($action==='login'&&$configured){if(($_SESSION['retry_at']??0)>time()){$err='Повторите попытку позже.';}elseif(hash_equals((string)$c['admin_user'],field('user'))&&password_verify((string)($_POST['password']??''),(string)$c['admin_hash'])){if(!is_file(CMS_ROOT.'/khconfig.php')&&!kh_save($c))$_SESSION['flash']='Не удалось создать khconfig.php. Используется прежняя конфигурация.';
+session_regenerate_id(true);$_SESSION['admin']=true;$_SESSION['role']='root';$_SESSION['actor']=$c['admin_user'];unset($_SESSION['user_id']);$_SESSION['csrf']=bin2hex(random_bytes(32));redirect_admin();}elseif($user=authenticate_editor(field('user'),(string)($_POST['password']??''))){session_regenerate_id(true);$_SESSION['admin']=true;$_SESSION['user_id']=$user['id'];$_SESSION['role']=$user['role'];$_SESSION['actor']=$user['actor'];$_SESSION['csrf']=bin2hex(random_bytes(32));redirect_admin();}else{$_SESSION['retry_at']=time()+3;$err='Неверные данные.';}}
     elseif(!empty($_SESSION['admin'])&&$configured){
       try{
         if(!can_admin()&&!in_array($action,['logout','content','category_save','upload','trash','restore','save_categories'],true))throw new RuntimeException('Недостаточно прав.');
@@ -59,14 +56,7 @@ function area(string $label,string $name,string $v=''):void{echo '<label>'.esc($
 function select_field(string $label,string $name,array $options,string $selected=''):void{echo '<label>'.esc($label).'<select name="'.esc($name).'">';foreach($options as $k=>$v)echo '<option value="'.esc($k).'"'.((string)$k===$selected?' selected':'').'>'.esc($v).'</option>';echo '</select></label>';}
 $brandSettings=settings();
 ?><!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Управление · <?=esc($brandSettings['title'])?></title><link rel="stylesheet" href="/assets/admin.css?v=<?=esc(version())?>"><script defer src="/assets/admin.js?v=<?=esc(version())?>"></script><?=release_assets()?></head><body><header><?=admin_identity($brandSettings)?><a class="admin-site-link" href="/index.php">На сайт ↗</a></header>
-<?php if(!$auth):?><main class="login"><h1>Панель управления</h1><?php if($msg):?><p role="status"><?=esc($msg)?></p><?php endif;?><?php if(setup_enabled($c)):?>
-<form method="post"><?=csrf_input()?><input type="hidden" name="action" value="setup">
-<h2>Создание владельца</h2>
-<label>Ключ из конфигурации<input type="password" name="setup_key" autocomplete="off" required minlength="32"></label>
-<label>Логин (латиница, цифры, точка, дефис или подчёркивание)<input name="user" required minlength="3" maxlength="48" autocomplete="username"></label>
-<label>Пароль (14–72 байта)<input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="72" required></label>
-<button>Создать владельца</button></form>
-<?php elseif(!$configured):?><p>Установка не завершена. Администратор хостинга должен создать защищённую конфигурацию вне публичной папки. Для первого входа задайте setup_key в закрытой конфигурации. Публичная регистрация отключена.</p><?php else:?><form method="post"><?=csrf_input()?><input type="hidden" name="action" value="login"><?php input('Логин','user');input('Пароль','password','','password');?><button>Войти</button></form><?php endif;?><?php if($err):?><p class="error"><?=esc($err)?></p><?php endif;?></main>
+<?php if(!$auth):?><main class="login"><h1>Панель управления</h1><?php if($msg):?><p role="status"><?=esc($msg)?></p><?php endif;?><form method="post"><?=csrf_input()?><input type="hidden" name="action" value="login"><?php input('Логин','user');input('Пароль','password','','password');?><button>Войти</button></form><?php if($err):?><p class="error"><?=esc($err)?></p><?php endif;?></main>
 <?php else:?><div class="layout"><aside><nav aria-label="Меню админки"><?php foreach(['dashboard'=>'Обзор','content'=>'Материалы','categories'=>'Рубрики','media'=>'Медиатека','settings'=>'Настройки','audit'=>'Журнал действий','migration'=>'Миграция WordPress'] as $k=>$v):?><?php if(!can_admin()&&!in_array($k,['dashboard','content','categories','media'],true))continue;$active=$view===$k||($k==='settings'&&in_array($view,['appearance','publication','menu','templates','users'],true));?><a class="<?=$active?'active':''?>"<?=$view===$k?' aria-current="page"':''?> href="?view=<?=esc($k)?>"><?=esc($v)?></a><?php endforeach;?></nav><form method="post"><?=csrf_input()?><input type="hidden" name="action" value="logout"><button>Выйти</button></form></aside><main>
 <?php if(can_admin()&&in_array($view,['appearance','publication','menu','templates','users'],true)):?><nav class="settings-breadcrumb" aria-label="Путь к настройкам"><a href="?view=settings">← Все настройки</a></nav><?php endif;?>
 <?php if($msg):?><p class="ok"><?=esc($msg)?></p><?php endif;if($err):?><p class="error"><?=esc($err)?></p><?php endif;?>

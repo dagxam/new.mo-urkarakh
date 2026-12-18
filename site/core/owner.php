@@ -21,20 +21,27 @@ function setup_enabled(array $config): bool {
         && strlen(trim($config['setup_key']))>=32;
 }
 
-function create_owner(array $config,string $key,string $user,string $password): bool {
-    if(!function_exists('link')||!setup_enabled($config)||!hash_equals($config['setup_key'],$key)
-        ||!preg_match('/^[a-zA-Z0-9._-]{3,48}$/D',$user)
-        ||strlen($password)<14||strlen($password)>72||str_contains($password,"\0"))return false;
-    $data=['admin_user'=>$user,'admin_hash'=>password_hash($password,PASSWORD_DEFAULT)];
-    $code="<?php\nreturn ".var_export($data,true).";\n";
-    $target=owner_file();
-    $temp=$target.'.'.bin2hex(random_bytes(16)).'.php';
+
+function kh_write_once(string $target,array $data):bool {
+    if(file_exists($target)||is_link($target))return false;
+    $code="<?php\nif (!defined('CMS_ROOT')) { http_response_code(404); exit; }\nreturn ".var_export($data,true).";\n";
+    $tmp=dirname($target).'/kh-tmp-'.bin2hex(random_bytes(16)).'.php';
     $mask=umask(0077);
-    try{
-        // A hard link publishes a complete file and cannot replace an existing owner.
-        return @file_put_contents($temp,$code,LOCK_EX)===strlen($code) && @link($temp,$target);
-    }finally{
+    try {
+        if(@file_put_contents($tmp,$code,LOCK_EX)!==strlen($code))return false;
+        // Serialize publication even on shared hosts with link() disabled.
+        $lock=@fopen(__FILE__,'rb');
+        if(!$lock||!flock($lock,LOCK_EX))return false;
+        clearstatcache(true,$target);
+        return !file_exists($target)&&!is_link($target)&&@rename($tmp,$target);
+    } finally {
+        if(isset($lock)&&is_resource($lock))fclose($lock);
         umask($mask);
-        if(is_file($temp))@unlink($temp);
+        if(is_file($tmp))@unlink($tmp);
     }
+}
+
+function kh_save(array $data):bool {
+    unset($data['setup_key']);
+    return kh_write_once(CMS_ROOT.'/khconfig.php',$data);
 }

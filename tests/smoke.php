@@ -78,3 +78,12 @@ try{
 check(!setup_enabled([])&&!setup_enabled(['setup_key'=>'short']),'owner setup disabled without long key');
 check(!setup_enabled(['admin_hash'=>'existing','setup_key'=>str_repeat('x',40)]),'existing owner disables setup');
 check(isset(municipal_card_styles()['panorama']),'mountain cards selectable');
+
+require_once CMS_ROOT.'/core/installer.php';
+check(!file_exists(CMS_ROOT.'/khconfig.php')&&!file_exists(CMS_ROOT.'/kh-install.php')&&!glob(CMS_ROOT.'/kh-tmp-*.php'),'never deploy runtime configuration');
+$fixture=sys_get_temp_dir().'/kh-'.bin2hex(random_bytes(16)).'.php';
+try{
+    check(kh_write_once($fixture,['title'=>"Район '1'"]),'protected file created');
+    check(!kh_write_once($fixture,['title'=>'changed']),'config overwrite refused');
+    check((require $fixture)['title']==="Район '1'",'config round trip');
+}finally{if(is_file($fixture))unlink($fixture);}

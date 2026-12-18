@@ -11,6 +11,11 @@ function esc(mixed $s): string { return htmlspecialchars((string)$s, ENT_QUOTES|
 require_once __DIR__.'/owner.php';
 function cfg(): array {
     static $c=null; if ($c!==null) return $c;
+    if(is_file(CMS_ROOT.'/khconfig.php')){
+        $saved=require CMS_ROOT.'/khconfig.php';
+        if(!is_array($saved))throw new RuntimeException('Invalid khconfig.php');
+        return $c=$saved;
+    }
     $file=dirname(CMS_ROOT).'/'.basename(CMS_ROOT).'.config.php';
     $c=is_file($file)?require $file:[];
     return $c=owner_config(is_array($c)?$c:[]);

@@ -1,0 +1,27 @@
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:clamp(12px,4vw,64px);background:radial-gradient(ellipse at top left,#d6ece9,transparent 65%),#edf2f8;color:#142e48;font:16px/1.5 system-ui,sans-serif}
+main{width:min(100%,920px);display:grid;grid-template-columns:34% 1fr;border-radius:26px;background:white;box-shadow:0 25px 80px #17395620;overflow:hidden}
+aside,section{padding:clamp(22px,4vw,48px);min-width:0}
+aside{position:relative;isolation:isolate;color:white;background:linear-gradient(155deg,#102f52,#12586b);min-height:530px}
+aside:before,aside:after{content:"";position:absolute;inset:62% 0 0;background:#ffffff1a;clip-path:polygon(0 60%,35% 12%,60% 48%,84% 21%,100% 42%,100% 100%,0 100%);z-index:-1}
+aside:after{transform:scaleX(-1);top:76%;background:#76e5cf32}
+b{font-size:1.55rem;letter-spacing:.04em}b span{color:#86e7d4}
+aside p{margin:0;color:#d1e6f4;font-size:.9rem}
+ol{list-style:none;padding:0;margin:3rem 0;display:grid;gap:22px}
+li{display:flex;gap:12px;align-items:center;color:#d7e7ee}
+li span{border:1px solid #ffffff66;padding:.45em;border-radius:50%;width:2.6em;text-align:center;font-size:.85rem}
+[aria-current]{color:white;font-weight:700}
+[aria-current] span{background:#96efda;color:#10354c}
+small{font-weight:750;color:#09675f;letter-spacing:.13em}
+h1{font-size:clamp(1.6rem,3vw,2.1rem);line-height:1.15;letter-spacing:-.03em;margin:.6em 0}
+section p{color:#495e74}
+code{background:#e8f4f3;padding:3px 6px;border-radius:5px;color:#08544f;overflow-wrap:anywhere}
+label{display:block;font-weight:600;font-size:.92rem;margin-top:16px;min-width:0}
+input,button{display:block;width:100%;border:1px solid #afbfca;border-radius:11px;padding:13px;font:inherit;font-size:1rem}
+input{margin-top:5px;background:#fafcfe;color:#132e46}
+button{margin-top:1.4rem;background:#09695e;color:white;font-weight:650;cursor:pointer;border:none}
+button:hover{background:#075048}.back,.back:hover{background:white;color:#175585;margin:0}
+:focus-visible{outline:3px solid #2778bd;outline-offset:3px}
+.pair{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+[role=alert]{padding:12px;background:#fff0ee;color:#8e2020;border-radius:10px}
+@media(max-width:720px){main{grid-template-columns:1fr}aside{min-height:0}ol{grid-template-columns:repeat(3,1fr);margin:18px 0 0;gap:4px}li{flex-direction:column;gap:5px;font-size:.78rem;text-align:center}aside p{display:none}}
