@@ -60,3 +60,7 @@ $GLOBALS['publication_test_fields']+=['quick_style'=>'outline','quick_title'=>'�
 publication_admin_save();
 $saved=json_decode($GLOBALS['publication_test_writes'][1][1][0],true);
 check($saved['quick_style']==='outline'&&$saved['quick_title']==='Районные разделы','card style and title included in admin settings');
+require CMS_ROOT.'/core/admin-settings.php';
+$adminHub=admin_settings_hub(false);$ownerHub=admin_settings_hub(true);
+foreach(['appearance','publication','menu','media'] as $view)check(str_contains($adminHub,'?view='.$view),'settings hub links '.$view);
+foreach(['templates','users'] as $view)check(!str_contains($adminHub,'?view='.$view)&&str_contains($ownerHub,'?view='.$view),'settings hub respects owner role for '.$view);

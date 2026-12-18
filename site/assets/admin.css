@@ -17,3 +17,10 @@ header .admin-brand-copy strong{color:#fff;font-size:1rem;overflow-wrap:anywhere
 .card-style-outline .card-style-example{background:white;border:1px solid #146858}
 .card-style-compact .card-style-example{padding:.12rem .35rem;border-left:0;background:#f1f5f9}
 @media(max-width:720px){header .admin-brand{max-width:100%}}
+.settings-intro{border:1px solid #d5e5e0;border-radius:.85rem;padding:clamp(1rem,3vw,1.7rem);background:linear-gradient(120deg,#e9f6f0,#fff)}
+.settings-intro h1{margin:.3rem 0}.settings-intro p{margin:0}.settings-kicker{font-weight:700;color:#20564b;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
+.settings-grid{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.8rem;margin:1rem 0}
+.settings-grid li{display:flex;min-width:0}.settings-tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.6rem;align-items:center;width:100%;padding:.9rem;border:1px solid #c9ded8;border-radius:.7rem;background:#fff;color:#1c2d42;text-decoration:none}
+.settings-tile :is(strong,small){display:block;overflow-wrap:anywhere}.settings-tile small{margin-top:.25rem;color:#425870}.settings-tile:hover,.settings-tile:focus-visible{border-color:#146858;background:#f0faf6}.settings-tile:focus-visible{outline:2px solid #146858;outline-offset:2px}
+.settings-index{display:grid;place-items:center;min-width:1.75rem;height:1.75rem;border-radius:.4rem;background:#daeee6;color:#184d40;font-weight:700;font-size:.78rem}
+.settings-arrow{color:#20564b}.settings-breadcrumb{display:block}.settings-breadcrumb a{display:inline-block;padding:.35rem 0;text-decoration:underline}
