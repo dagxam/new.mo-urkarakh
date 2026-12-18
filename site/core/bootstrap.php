@@ -61,3 +61,4 @@ function cards(array $items,string $t): string {
 function version(): string { $f=CMS_ROOT.'/deploy-version.txt';return is_file($f)?substr(trim((string)file_get_contents($f)),0,7):CMS_VERSION; }
 
 require_once __DIR__.'/modules.php';
+require_once __DIR__.'/publication.php';
