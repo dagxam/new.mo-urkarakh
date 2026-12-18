@@ -14,3 +14,19 @@ function kh_verify_license(string $license,string $host,array $customer):bool {
     $pem="-----BEGIN PUBLIC KEY-----\n".chunk_split($customer['public'],64,"\n")."-----END PUBLIC KEY-----\n";
     return openssl_verify("KH1\n".$host."\n".$customer['id'],$signature,$pem,OPENSSL_ALGO_SHA256)===1;
 }
+
+/** A separately deployed public order record keeps the generic generator source reusable. */
+function kh_customer(): ?array {
+    if(KH_CUSTOMER!==null)return KH_CUSTOMER;
+    $path=__DIR__.'/license-site.php';
+    if(!is_file($path))return null;
+    $record=require $path;
+    if(!is_array($record)
+        ||!is_string($record['domain']??null)||!preg_match('/^[a-z0-9.-]{3,253}$/D',$record['domain'])
+        ||!is_string($record['id']??null)||!preg_match('/^[a-f0-9]{24}$/D',$record['id'])
+        ||!is_string($record['public']??null)||strlen($record['public'])!==392
+        ||base64_decode($record['public'],true)===false){
+        throw new RuntimeException('Invalid site license record.');
+    }
+    return $record;
+}

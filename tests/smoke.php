@@ -100,3 +100,6 @@ check(kh_verify_license($license,'TEST.example:443',$customer),'valid domain lic
 check(!kh_verify_license($license,'other.example',$customer),'wrong domain rejected');
 check(!kh_verify_license('KH1.1234.'.base64_encode(str_repeat('a',256)),'test.example',$customer),'invalid signature rejected');
 check(!kh_verify_license($license,'test.example',array_replace($customer,['id'=>'5678'])),'different order rejected');
+
+$siteCustomer=kh_customer();
+check($siteCustomer===null||($siteCustomer['domain']==='new.mo-urkarakh.ru'&&strlen($siteCustomer['public'])===392),'separate public license record');

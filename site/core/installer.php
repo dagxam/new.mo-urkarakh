@@ -44,7 +44,7 @@ function kh_install(array $c):never {
     if(!empty($c['admin_hash'])||!empty($c['admin_user'])||file_exists(owner_file())||file_exists(CMS_ROOT.'/khconfig.php')){
         http_response_code(409);exit('Проверьте конфигурацию владельца. Повторная установка заблокирована.');
     }
-    $customer=KH_CUSTOMER;
+    $customer=kh_customer();
     if($customer!==null){
         $host=(string)($_SERVER['HTTP_HOST']??'');
         $key=hash('sha256',json_encode($customer).$host);
@@ -67,7 +67,9 @@ function kh_install(array $c):never {
             if((int)kh_field('step')!==$step)kh_next_step();
             if($step===1){
                 if($customer!==null){
-                    if(!kh_verify_license(kh_field('code'),$host,$customer))throw new DomainException('Проверьте лицензионный ключ и домен сайта.');
+                    if(!kh_verify_license(kh_field('code'),$host,$customer))throw new DomainException('Ключ не соответствует этой сборке или домену. Вставьте полный ключ из TXT, выпущенного вместе с архивом для '.$customer['domain'].'.');
+                }elseif(str_starts_with(kh_field('code'),'KH1.')){
+                    throw new DomainException('На сервере установлена обычная сборка. Загрузите ZIP из генератора для этого домена и затем введите ключ из соответствующего TXT.');
                 }elseif(!hash_equals($key,kh_field('code')))throw new DomainException('Код не подошёл. Скопируйте значение без кавычек.');
                 session_regenerate_id(true);
                 $_SESSION=['csrf'=>bin2hex(random_bytes(32)),'install_proof'=>$proof,'install_until'=>time()+1200];
@@ -114,13 +116,13 @@ function kh_install(array $c):never {
     <p><?=extension_loaded('pdo_mysql')?'✓ PDO MySQL':'Включите PDO MySQL'?></p><p><?=is_writable(CMS_ROOT)&&strlen($key)>=32?'✓ Запись доступна':'Проверьте права на запись и создание ключа'?></p><a href="/index.php">Проверить снова</a>
     <?php elseif($step===1):?><?php if($customer!==null):?>
     <h1>Активация KHAIB CMS</h1><p>Лицензия для <strong><?=esc($customer['domain'])?></strong></p>
-    <p>Вставьте ключ из письма продавца. Укажите полный ключ вместе с префиксом KH1.</p>
+    <p>Вставьте ключ из письма продавца. Укажите полный ключ из TXT, выпущенного для этой сборки, вместе с префиксом KH1.</p>
     <label>Лицензионный ключ<input name="code" type="password" maxlength="1024" autocomplete="off" required autofocus></label>
     <button>Активировать →</button>
     <?php else:?><h1>Добро пожаловать</h1><p>Подтвердите доступ к файлам сайта. Это защитит панель от регистрации посторонних.</p>
     <?php if($manual):?><p>Введите <code>setup_key</code> из действующей конфигурации.</p>
     <?php else:?><p>Через файловый менеджер хостинга или FileZilla откройте <code>kh-install.php</code> рядом с index.php. В браузере этот файл закрыт. Скопируйте значение <code>code</code> между кавычками.</p><?php endif;?>
-    <label>Код установки<input name="code" type="password" autocomplete="off" required autofocus></label><button>Продолжить →</button>
+    <p>Если у вас ключ KH1, сначала загрузите архив CMS, созданный генератором вместе с ключом.</p><label>Код установки<input name="code" type="password" autocomplete="off" required autofocus></label><button>Продолжить →</button>
     <?php endif;?>
     <?php elseif($step===2):?><h1>Подключение MySQL</h1><p>Используйте отдельную базу CMS. Таблицы создадутся автоматически на последнем шаге.</p>
     <?php if(!empty($c['dsn'])):?><button name="existing" value="1" formnovalidate>Проверить сохранённое подключение →</button><p>Или задайте новое подключение</p><?php endif;?>
