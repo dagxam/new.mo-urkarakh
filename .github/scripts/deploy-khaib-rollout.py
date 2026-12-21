@@ -11,6 +11,7 @@ import posixpath
 import re
 import secrets
 import ssl
+import socket
 import subprocess
 import sys
 import time
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 
 BASE='3d5fe20e37c0c504c916376d620c2eaf0a54459e'
+PUSH_PARENT='3bf089ff25967bebbdc302072c89fb6bcf064093'
 DOMAIN='new.mo-urkarakh.ru'
 MARKER='deploy-version.txt'
 KEYPATH='core/license-issuers/khaib-issuer-091d998d8e46cc9384e73608.json'
@@ -35,6 +37,54 @@ MAX_FILE=2*1024*1024
 MAX_PAGE=2*1024*1024
 
 class RolloutError(RuntimeError): pass
+
+# Diagnostic output is deliberately categorical. Never stringify credentials, remote paths,
+# unknown directory entries, server messages, contents, hashes or FTP endpoint names.
+ROLES={'assets/install.css':'CSS','core/installer.php':'INSTALLER','core/license-v4.php':'VERIFIER','core/license-migration.php':'MIGRATION',KEYPATH:'PUBLIC_ISSUER'}
+class ProbeError(RolloutError):
+    def __init__(self,role,category):
+        super().__init__('target identity check failed');self.role=role;self.category=category
+
+# Only exact, application-defined reasons may be mapped. Unknown exception text is discarded.
+SAFE_REASON_CODES={
+ 'FTP file presence not proven':'PRESENT_OR_DENIED',
+ 'FTP listing/RETR disagreement':'LIST_RETR_DISAGREE',
+ 'FTP directory uncertain':'DIR_UNCERTAIN',
+ 'FTP directory listing disagrees':'LIST_CWD_DISAGREE',
+ 'case-ambiguous destination name':'CASE_AMBIGUOUS',
+ 'FTP directory changed unexpectedly':'DIRECTORY_REDIRECT',
+ 'FTP directory listing escaped current directory':'LIST_ESCAPES',
+ 'FTP listing escaped current directory':'LIST_ESCAPES',
+ 'FTP cwd restoration failed':'RESTORE_FAILED',
+ 'remote object too large':'OVER_LIMIT',
+ 'ambiguous FTP names':'DUPLICATE_NAMES',
+ 'unexpected FTP list entry':'LIST_NAME_INVALID',
+ 'invalid FTP listing item':'LIST_NAME_INVALID',
+ 'invalid FTP listing':'LIST_INVALID',
+ 'listing outside approved directory roles':'LIST_OUTSIDE_ALLOWLIST',
+ 'FTP cwd uncertain':'CWD_UNCERTAIN',
+ 'FTP directory is not exact CMS root':'SIGNATURE_ABSENT',
+ 'invalid deploy marker':'MARKER_INVALID',
+}
+def ftp_category(error):
+    if isinstance(error,RolloutError):return SAFE_REASON_CODES.get(str(error),'UNVERIFIED')
+    if isinstance(error,socket.gaierror):return 'DNS_ERROR'
+    if isinstance(error,(TimeoutError,socket.timeout)):return 'TIMEOUT'
+    if isinstance(error,ftplib.Error):
+        match=re.match(r'^[1-5][0-9]{2}',str(error))
+        return 'FTP_'+match.group() if match else 'FTP_ERROR'
+    if isinstance(error,(EOFError,OSError)):return 'CONNECTION_ERROR'
+    return 'UNVERIFIED'
+
+def check_probe(role,fn):
+    try:return fn()
+    except ProbeError:raise
+    except (RolloutError,ftplib.Error,EOFError,OSError) as exc:raise ProbeError(role,ftp_category(exc)) from None
+
+def diag(index,role,category):
+    # Callers use only fixed ordinal, role and categories declared here or numeric FTP replies.
+    print(f'PREFLIGHT CANDIDATE={index} ROLE={role} STATUS={category}',flush=True)
+
 
 def require(condition,reason):
     if not condition: raise RolloutError(reason)
@@ -67,17 +117,22 @@ def git_blob(commit,path):
 class Entry:
     path:str; before:bytes|None; after:bytes
 
+def verify_retry_ancestry(head):
+    require(git('rev-list','--parents','-n','1',head).decode().split()==[head,PUSH_PARENT],'release must descend directly from failed attempt')
+    require(git('rev-list','--parents','-n','1',PUSH_PARENT).decode().split()==[PUSH_PARENT,BASE],'failed attempt must descend directly from deployed base')
+
+
 def parse_checkout(manifest_path):
-    # This script may be run only for the reviewed direct/merge child of BASE on push main.
+    # Retry: site is still pinned to BASE, while Git main includes exactly the failed attempt.
     require(os.environ.get('GITHUB_EVENT_NAME')=='push' and os.environ.get('GITHUB_REF')=='refs/heads/main','not an authorized main push')
-    head=os.environ.get('GITHUB_SHA');require(hex40(head) and head!=BASE,'invalid release commit')
+    head=os.environ.get('GITHUB_SHA');require(hex40(head) and head not in (BASE,PUSH_PARENT),'invalid release commit')
     event_path=os.environ.get('GITHUB_EVENT_PATH');require(isinstance(event_path,str) and event_path,'missing CI event')
     event=strict_json(pathlib.Path(event_path).read_bytes())
-    require(isinstance(event,dict) and event.get('ref')=='refs/heads/main' and event.get('before')==BASE and event.get('after')==head and event.get('deleted') is False and event.get('forced') is False,'unexpected push event')
+    require(isinstance(event,dict) and event.get('ref')=='refs/heads/main' and event.get('before')==PUSH_PARENT and event.get('after')==head and event.get('deleted') is False and event.get('forced') is False,'unexpected push event')
     root=pathlib.Path(git('rev-parse','--show-toplevel').decode().strip()).resolve();require(pathlib.Path.cwd().resolve()==root,'run from checkout root')
     expected_manifest=root/'.github/rollouts/khaib-421.json';require(pathlib.Path(manifest_path).resolve()==expected_manifest and expected_manifest.is_file() and not expected_manifest.is_symlink(),'unexpected manifest path')
     require(git('rev-parse','HEAD').decode().strip()==head and git('status','--porcelain','--untracked-files=no')==b'', 'checkout not exact or clean')
-    parents=git('rev-list','--parents','-n','1',head).decode().split();require(len(parents) in (2,3) and parents[0]==head and parents[1]==BASE,'unexpected release parent')
+    verify_retry_ancestry(head)
     manifest_bytes=expected_manifest.read_bytes();require(git_blob(head,'.github/rollouts/khaib-421.json')==manifest_bytes,'manifest is not committed in release');m=strict_json(manifest_bytes);require(isinstance(m,dict) and set(m)=={'base_sha','files'} and m['base_sha']==BASE and isinstance(m['files'],list) and 1<=len(m['files'])<=len(ALLOWED),'invalid rollout manifest')
     paths=set();entries=[]
     for rec in m['files']:
@@ -95,7 +150,9 @@ def parse_checkout(manifest_path):
     require(all(next(e.before for e in entries if e.path==path) is None for path in (KEYPATH,'core/license-v4.php','core/license-migration.php')),'addition unexpectedly present in baseline')
     require(all(next(e.before for e in entries if e.path==path) is not None for path in ('core/installer.php','assets/install.css')),'existing activation file missing in baseline')
     for preserved in ('site/core/license.php','site/core/license-site.php'):
-        require(git_blob(BASE,preserved)==git_blob(head,preserved),'legacy licensing source changed')
+        tree=git('ls-tree',BASE,'--',preserved)
+        require(tree==git('ls-tree',head,'--',preserved),'legacy licensing source changed')
+        require(not tree or re.fullmatch(rb'100(?:644|755) blob [0-9a-f]{40}\t'+re.escape(preserved.encode())+rb'\n',tree) is not None,'non-regular preserved file')
     fields=git('diff','--name-status','--no-renames','-z',BASE,head).split(b'\0');require(fields[-1]==b'' and len(fields[:-1])%2==0,'unexpected git diff format')
     changed_site=set()
     for status,path_b in zip(fields[0:-1:2],fields[1:-1:2]):
@@ -191,19 +248,41 @@ def remote_read(ftp,path,limit=MAX_FILE):
     ftp.retrbinary('RETR '+path,add);return bytes(b)
 
 def list_names(ftp,path=None):
-    try:raw=ftp.nlst() if path is None else ftp.nlst(path)
-    except (ftplib.error_perm,ftplib.error_temp) as e:
-        # Some FTP servers answer 550 for an empty directory. Only a successful MLSD can
-        # supply an authoritative empty listing; never convert an ambiguous error to absence.
-        if not str(e).startswith(('450','550')):raise
-        raw=[name for name,facts in ftp.mlsd(path or '.') if facts.get('type','').lower() not in ('cdir','pdir')]
-    result=set();fold=set()
-    for item in raw:
-        name=posixpath.basename(str(item).rstrip('/'))
-        if name in ('','.','..'):continue
-        require('/' not in name and '\\' not in name and not any(ord(c)<32 for c in name),'unexpected FTP list entry')
-        require(name.casefold() not in fold,'ambiguous FTP names');fold.add(name.casefold());result.add(name)
-    return result
+    # Some FTP servers return a listing of the *path name itself* for NLST('dir'). Enter only
+    # explicitly allowed directory roles and list the current directory without any argument.
+    require(path is None or path in ('core','assets',ISSUER_DIR),'listing outside approved directory roles')
+    previous=ftp.pwd();require(isinstance(previous,str) and previous.startswith('/'),'FTP cwd uncertain')
+    changed=path is not None
+    try:
+        if changed:ftp.cwd(path)
+        current=ftp.pwd();require(isinstance(current,str) and current.startswith('/'),'FTP cwd uncertain')
+        if changed:
+            # Refuse directory alias/redirect outside the known target hierarchy.
+            require(posixpath.normpath(current)==posixpath.normpath(posixpath.join(previous,path)),'FTP directory changed unexpectedly')
+        # MLSD is preferred for machine-readable names. NLST with no argument is a safe fallback
+        # only if it actually succeeds. A 450/550 by itself is never an empty directory proof.
+        try:raw=[name for name,facts in ftp.mlsd() if facts.get('type','').lower() not in ('cdir','pdir')]
+        except (ftplib.error_perm,ftplib.error_temp) as e:
+            if not str(e).startswith(('450','500','501','502','504','550')):raise
+            raw=ftp.nlst()
+        require(isinstance(raw,list),'invalid FTP listing')
+        result=set();fold=set()
+        for item in raw:
+            require(isinstance(item,str),'invalid FTP listing item')
+            value=item.rstrip('/')
+            if value in ('','.','..'):continue
+            # A bare name, ./name or exact absolute path to the *current* directory is allowed.
+            # Reject arbitrary paths and case-folded duplicate/ambiguous names.
+            name=posixpath.basename(value);parent=posixpath.dirname(value)
+            if parent not in ('','.'):
+                require(parent.startswith('/') and posixpath.normpath(parent)==posixpath.normpath(current),'FTP listing escaped current directory')
+            require(name not in ('','.','..') and '/' not in name and '\\' not in name and not any(ord(c)<32 or ord(c)==127 for c in name),'unexpected FTP list entry')
+            require(name.casefold() not in fold,'ambiguous FTP names');fold.add(name.casefold());result.add(name)
+        return result
+    finally:
+        if changed:
+            ftp.cwd(previous)
+            require(ftp.pwd()==previous,'FTP cwd restoration failed')
 
 def listed(names,name):
     require(name in names or name.casefold() not in {n.casefold() for n in names},'case-ambiguous destination name')
@@ -233,40 +312,57 @@ class Target:
     root:str; old_marker:bytes; before:dict; issuer_dir:bool; replay:bool
 
 def root_guard(ftp):
-    names=list_names(ftp)
-    require({'index.php','core','assets',MARKER}<=names,'FTP directory is not exact CMS root')
+    names=check_probe('ROOT',lambda:list_names(ftp))
+    if not {'index.php','core','assets',MARKER}<=names:raise ProbeError('ROOT','SIGNATURE_ABSENT')
     low={n.lower() for n in names}
-    require(not low&WP and not low&{'www','public_html','mo-urkarakh.ru','new.mo-urkarakh.ru'},'WordPress or ambiguous shared FTP root refused')
+    if low&WP or low&{'www','public_html','mo-urkarakh.ru','new.mo-urkarakh.ru'}:raise ProbeError('ROOT','WP_OR_SHARED_ROOT')
 
-def verify_candidate(ftp,root,expected_marker,entries,head):
-    root_guard(ftp)
-    ftp_marker=remote_read(ftp,MARKER,128);require(ftp_marker==expected_marker,'FTP/HTTPS markers disagree')
-    current=marker(ftp_marker);replay=current==head;require(replay or current==BASE,'unexpected remote marker')
-    has_issuers=probe_dir(ftp,root,ISSUER_DIR)
+def verify_candidate(ftp,root,expected_marker,entries,head,index):
+    root_guard(ftp);diag(index,'ROOT','MATCH')
+    ftp_marker=check_probe('MARKER',lambda:remote_read(ftp,MARKER,128))
+    if ftp_marker!=expected_marker:raise ProbeError('MARKER','HTTP_FTP_MISMATCH')
+    current=check_probe('MARKER',lambda:marker(ftp_marker));replay=current==head
+    if not replay and current!=BASE:raise ProbeError('MARKER','UNEXPECTED_VERSION')
+    diag(index,'MARKER','MATCH')
+    has_issuers=check_probe('ISSUER_DIRECTORY',lambda:probe_dir(ftp,root,ISSUER_DIR))
     if has_issuers:
-        names=list_names(ftp,ISSUER_DIR)
-        require(not any(n.lower().startswith('khaib-issuer-') and n.lower().endswith('.json') and n!=posixpath.basename(KEYPATH) for n in names),'unexpected other trusted issuer file')
+        names=check_probe('ISSUER_DIRECTORY',lambda:list_names(ftp,ISSUER_DIR))
+        if any(n.lower().startswith('khaib-issuer-') and n.lower().endswith('.json') and n!=posixpath.basename(KEYPATH) for n in names):raise ProbeError('ISSUER_DIRECTORY','OTHER_ISSUER')
+    diag(index,'ISSUER_DIRECTORY','PRESENT' if has_issuers else 'ABSENT_CONFIRMED')
     prior={}
     for entry in entries:
-        data=remote_optional(ftp,entry.path,has_issuers if entry.path.startswith(ISSUER_DIR+'/') else True)
-        require(data==(entry.after if replay else entry.before),'remote touched-file hash differs from manifest')
-        prior[entry.path]=data
+        role=ROLES[entry.path];expected=entry.after if replay else entry.before
+        data=check_probe(role,lambda:remote_optional(ftp,entry.path,has_issuers if entry.path.startswith(ISSUER_DIR+'/') else True))
+        if data!=expected:
+            category='UNEXPECTED_PRESENT' if expected is None else 'MISSING_EXPECTED_FILE' if data is None else 'SOURCE_DRIFT'
+            raise ProbeError(role,category)
+        prior[entry.path]=data;diag(index,role,'MATCH' if data is not None else 'ABSENT_CONFIRMED')
     return Target(root,ftp_marker,prior,has_issuers,replay)
 
 def find_target(ftp,http,entries,head):
-    http_marker=read_checked(http,'/'+MARKER,128,lambda b:require(marker(b) in (BASE,head),'HTTPS target marker is not reviewed base/head'));current=marker(http_marker)
-    initial=ftp.pwd();require(isinstance(initial,str) and initial.startswith('/'),'FTP login root uncertain')
+    try:http_marker=read_checked(http,'/'+MARKER,128,lambda b:require(marker(b) in (BASE,head),'HTTPS target marker is not reviewed base/head'))
+    except RolloutError:raise RolloutError('PREFLIGHT HTTPS_MARKER UNVERIFIED') from None
+    print('PREFLIGHT HTTPS_MARKER MATCH',flush=True)
+    initial=check_probe('LOGIN_ROOT',lambda:ftp.pwd());require(isinstance(initial,str) and initial.startswith('/'),'FTP login root uncertain')
     accepted={}
-    for cand in CANDIDATES:
+    for index,cand in enumerate(CANDIDATES,1):
         try:
-            ftp.cwd(initial)
-            if cand!='.':ftp.cwd(cand)
-            root=ftp.pwd();require(isinstance(root,str) and root.startswith('/'),'FTP root uncertain')
-            if root in accepted:continue
-            accepted[root]=verify_candidate(ftp,root,http_marker,entries,head)
-        except (RolloutError,ftplib.Error,EOFError,OSError):
-            continue
-    require(len(accepted)==1,'no unique verified FTP CMS root')
+            check_probe('CANDIDATE',lambda:ftp.cwd(initial))
+            if cand!='.':check_probe('CANDIDATE',lambda:ftp.cwd(cand))
+            root=check_probe('CANDIDATE',lambda:ftp.pwd())
+            if not isinstance(root,str) or not root.startswith('/'):raise ProbeError('CANDIDATE','UNVERIFIED')
+            # The only candidate roots are the three fixed paths relative to initial. An alias
+            # unexpectedly landing elsewhere is not evidence that the site belongs here.
+            if posixpath.normpath(root)!=posixpath.normpath(posixpath.join(initial,cand)):raise ProbeError('CANDIDATE','DIRECTORY_REDIRECT')
+            if root in accepted:diag(index,'CANDIDATE','DUPLICATE_ALIAS');continue
+            accepted[root]=verify_candidate(ftp,root,http_marker,entries,head,index)
+            diag(index,'CANDIDATE','VERIFIED')
+        except ProbeError as exc:diag(index,exc.role,exc.category)
+        except (RolloutError,ftplib.Error,EOFError,OSError) as exc:diag(index,'CANDIDATE',ftp_category(exc))
+    if len(accepted)!=1:
+        print('PREFLIGHT TARGET '+('ZERO' if not accepted else 'MULTIPLE'),flush=True)
+        raise RolloutError('PREFLIGHT no unique verified FTP CMS root')
+    print('PREFLIGHT TARGET UNIQUE',flush=True)
     target=next(iter(accepted.values()));ftp.cwd(target.root);require(ftp.pwd()==target.root,'FTP root changed')
     return target
 
@@ -372,15 +468,21 @@ def deployment_order(entries):
     # The unchanged legacy core/license.php and core/license-site.php are never uploaded.
     return [by[path] for path in ('core/license-v4.php','core/license-migration.php',KEYPATH,'assets/install.css','core/installer.php')]
 
+def preflight(ftp,http,entries,head):
+    deployment_order(entries)
+    target=find_target(ftp,http,entries,head)
+    try:http_page(http,target.replay);http_exact(http,'/'+MARKER,target.old_marker,128)
+    except RolloutError:raise RolloutError('PREFLIGHT HTTPS_PAGE_OR_MARKER UNVERIFIED') from None
+    require(remote_read(ftp,MARKER,128)==target.old_marker,'PREFLIGHT FTP_MARKER CHANGED')
+    print('PREFLIGHT VERIFIED: read-only identity and exact files; no FTP write or nonce.',flush=True)
+    return target
+
 def rollout(ftp,http,entries,head):
     ordered=deployment_order(entries)
-    target=find_target(ftp,http,entries,head)
+    target=preflight(ftp,http,entries,head)
     if target.replay:
-        http_page(http,True)
-        http_exact(http,'/'+MARKER,target.old_marker,128)
         print('Rollout already complete; verified exact files and HTTPS activation page.')
         return
-    http_page(http,False)
     tx=Transaction(ftp,target)
     # Before *any* write, the full target has been matched against the reviewed baseline.
     try:
@@ -403,11 +505,20 @@ def rollout(ftp,http,entries,head):
         raise RolloutError('rollout failed; prior activation files/marker restored and verified' if restored else 'rollout failed; rollback incomplete or concurrent drift detected; manual review required') from None
 
 def main(argv):
-    require(len(argv)==2,'one reviewed manifest argument required');head,entries=parse_checkout(argv[1]);http=HTTPS()
+    require(len(argv)==3 and argv[1] in ('--preflight','--deploy'),'exact rollout mode and one reviewed manifest argument required')
+    mode=argv[1];head,entries=parse_checkout(argv[2]);http=HTTPS()
     server=os.environ.get('FTP_SERVER');user=os.environ.get('FTP_USERNAME');password=os.environ.get('FTP_PASSWORD')
     require(isinstance(server,str) and re.fullmatch(r'[A-Za-z0-9.-]{1,253}',server) is not None and isinstance(user,str) and user and isinstance(password,str) and password,'FTP credentials missing or invalid endpoint')
+    # Preserve the already-authorized ordinary FTP transport, with no protocol fallback/change.
     ftp=ftplib.FTP(timeout=40)
-    try:ftp.connect(server,21,timeout=40);ftp.login(user,password);ftp.set_pasv(True);rollout(ftp,http,entries,head)
+    try:
+        try:ftp.connect(server,21,timeout=40)
+        except (ftplib.Error,EOFError,OSError) as exc:raise RolloutError('PREFLIGHT FTP_CONNECT '+ftp_category(exc)) from None
+        try:ftp.login(user,password)
+        except (ftplib.Error,EOFError,OSError) as exc:raise RolloutError('PREFLIGHT FTP_LOGIN '+ftp_category(exc)) from None
+        ftp.set_pasv(True)
+        if mode=='--preflight':preflight(ftp,http,entries,head)
+        else:rollout(ftp,http,entries,head)
     finally:
         try:ftp.quit()
         except Exception:ftp.close()
