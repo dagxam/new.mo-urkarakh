@@ -1,8 +1,35 @@
 <?php
 declare(strict_types=1);
+function check(bool $ok,string $name):void{if(!$ok)throw new RuntimeException('FAILED: '.$name);echo 'PASS '.$name.PHP_EOL;}
+if(PHP_SAPI==='cli'&&in_array('--legacy-only',$argv??[],true)){
+    require dirname(__DIR__).'/site/core/license.php';
+$issuer=openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_RSA,'private_key_bits'=>2048]);
+$public=preg_replace('/-----[^-]+-----|\s/','',openssl_pkey_get_details($issuer)['key']);
+$customer=['domain'=>'test.example','id'=>'1234','public'=>$public];
+openssl_sign("KH1\ntest.example\n1234",$sig,$issuer,OPENSSL_ALGO_SHA256);
+$license='KH1.1234.'.rtrim(strtr(base64_encode($sig),'+/','-_'),'=');
+check(kh_verify_license($license,'TEST.example:443',$customer),'valid domain license');
+check(!kh_verify_license($license,'other.example',$customer),'wrong domain rejected');
+check(!kh_verify_license('KH1.1234.'.base64_encode(str_repeat('a',256)),'test.example',$customer),'invalid signature rejected');
+check(!kh_verify_license($license,'test.example',array_replace($customer,['id'=>'5678'])),'different order rejected');
+
+$siteCustomer=kh_customer();
+check($siteCustomer===null||($siteCustomer['domain']==='new.mo-urkarakh.ru'&&strlen($siteCustomer['public'])===392),'separate public license record');
+
+$exampleToken='KH3.5f714acf7488f0718b1c0113.BisrQLaOjkNny-yxRPyDEXv8bdd_GNCNDT4JlM0sCvsnns03nTznywL9ngRpyXp8I8UfEHWyxJYDLelRiwkjCDYAuA-H9WMUnYM1cj2H54l2wps89Z9Vsgjj1Z6v6fs4bBTEoKa7scxSyAygMOusgZQF_WRNVKLuhpqZ6R30n-tgKJyxKSCXUxh1wRGRFkkFF10xp96t-WFAUYDn_3_U-zhpnDz1vUzD8ixcUR7XIjrpiAo_MLiNOsEl8v-W1thOnEfk_GcHeVGQ5qrePbFA6u71dGr7P0l8djgF-4Wm2vMJfudPIo8xeMm4qVrdmk4GP4kWYv5OxhX7-RAc_DMGZQ';
+check(kh_activate($exampleToken,'EXAMPLE.org:443',null)['version']===3,'Desktop v3 license accepted for example.org');
+check(kh_activate($license,'test.example',$customer)['version']===1,'legacy activation preserved');
+foreach([[$exampleToken,'other.example'],[substr($exampleToken,0,50),'example.org'],[substr_replace($exampleToken,'00',40,2),'example.org']] as [$input,$host]){
+    $rejected=false;
+    try{kh_activate($input,$host,null);}catch(DomainException $ex){$rejected=true;}
+    check($rejected,'reject invalid domain or modified KH3 token');
+}
+
+    exit(0);
+}
 require dirname(__DIR__).'/site/core/bootstrap.php';
 require CMS_ROOT.'/core/schema.php';
-function check(bool $ok,string $name):void{if(!$ok)throw new RuntimeException('FAILED: '.$name);echo 'PASS '.$name.PHP_EOL;}
+
 check(urlsafe('javascript:alert(1)')==='','unsafe URL rejected');
 check(urlsafe('//example.com')==='','protocol-relative URL rejected');
 check(urlsafe('/media.php?id=1')==='/media.php?id=1','local media accepted');
@@ -91,24 +118,7 @@ try{
 check(!kh_installed([])&&!kh_installed(['dsn'=>'mysql:host=localhost']),'fresh domain starts installation');
 check(kh_installed(['admin_user'=>'owner','admin_hash'=>'hash']),'configured domain opens public site');
 
-$issuer=openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_RSA,'private_key_bits'=>2048]);
-$public=preg_replace('/-----[^-]+-----|\s/','',openssl_pkey_get_details($issuer)['key']);
-$customer=['domain'=>'test.example','id'=>'1234','public'=>$public];
-openssl_sign("KH1\ntest.example\n1234",$sig,$issuer,OPENSSL_ALGO_SHA256);
-$license='KH1.1234.'.rtrim(strtr(base64_encode($sig),'+/','-_'),'=');
-check(kh_verify_license($license,'TEST.example:443',$customer),'valid domain license');
-check(!kh_verify_license($license,'other.example',$customer),'wrong domain rejected');
-check(!kh_verify_license('KH1.1234.'.base64_encode(str_repeat('a',256)),'test.example',$customer),'invalid signature rejected');
-check(!kh_verify_license($license,'test.example',array_replace($customer,['id'=>'5678'])),'different order rejected');
 
-$siteCustomer=kh_customer();
-check($siteCustomer===null||($siteCustomer['domain']==='new.mo-urkarakh.ru'&&strlen($siteCustomer['public'])===392),'separate public license record');
-
-$exampleToken='KH3.5f714acf7488f0718b1c0113.BisrQLaOjkNny-yxRPyDEXv8bdd_GNCNDT4JlM0sCvsnns03nTznywL9ngRpyXp8I8UfEHWyxJYDLelRiwkjCDYAuA-H9WMUnYM1cj2H54l2wps89Z9Vsgjj1Z6v6fs4bBTEoKa7scxSyAygMOusgZQF_WRNVKLuhpqZ6R30n-tgKJyxKSCXUxh1wRGRFkkFF10xp96t-WFAUYDn_3_U-zhpnDz1vUzD8ixcUR7XIjrpiAo_MLiNOsEl8v-W1thOnEfk_GcHeVGQ5qrePbFA6u71dGr7P0l8djgF-4Wm2vMJfudPIo8xeMm4qVrdmk4GP4kWYv5OxhX7-RAc_DMGZQ';
-check(kh_activate($exampleToken,'EXAMPLE.org:443',null)['version']===3,'Desktop v3 license accepted for example.org');
-check(kh_activate($license,'test.example',$customer)['version']===1,'legacy activation preserved');
-foreach([[$exampleToken,'other.example'],[substr($exampleToken,0,50),'example.org'],[substr_replace($exampleToken,'00',40,2),'example.org']] as [$input,$host]){
-    $rejected=false;
-    try{kh_activate($input,$host,null);}catch(DomainException $ex){$rejected=true;}
-    check($rejected,'reject invalid domain or modified KH3 token');
-}
+$legacyCommand=escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' --legacy-only';
+passthru($legacyCommand,$legacyStatus);
+check($legacyStatus===0,'all pre-existing legacy license checks run in an isolated PHP process');

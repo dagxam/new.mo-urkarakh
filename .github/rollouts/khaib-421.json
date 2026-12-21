@@ -1,0 +1,30 @@
+{
+  "base_sha": "3d5fe20e37c0c504c916376d620c2eaf0a54459e",
+  "files": [
+    {
+      "path": "core/license-v4.php",
+      "before_sha256": null,
+      "after_sha256": "14e2f1066ffcd19bce49e52fe01ba34e55c538b4dac139093a0a556ca5a9bf86"
+    },
+    {
+      "path": "core/license-migration.php",
+      "before_sha256": null,
+      "after_sha256": "a85605c21f81075d9f874978ceefada3822616b77d7e0f3a413866a36c43a0fb"
+    },
+    {
+      "path": "core/license-issuers/khaib-issuer-091d998d8e46cc9384e73608.json",
+      "before_sha256": null,
+      "after_sha256": "a56c24c2c60cace0eb1c8bda736b95b03bf34c80c3cf1c6c8042a4233bdef524"
+    },
+    {
+      "path": "assets/install.css",
+      "before_sha256": "3959d16f24e4b5481e31b65dbecc497359f9dc314fcb03bbcb3cf95e792dce9d",
+      "after_sha256": "62d29eb7e3385702e19416419e993c238c4d9d191fb607feac1854d392ad2e78"
+    },
+    {
+      "path": "core/installer.php",
+      "before_sha256": "f622a5e1c43e2c5d842ad504e8441a9276295143da4bab6d15257a56ce7f482f",
+      "after_sha256": "7b74f25f8004f2631dcb764280ece93ecd71f76bc7bcff9b653a9a2592da4899"
+    }
+  ]
+}

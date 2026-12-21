@@ -25,3 +25,18 @@ button:hover{background:#075048}.back,.back:hover{background:white;color:#175585
 .pair{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 [role=alert]{padding:12px;background:#fff0ee;color:#8e2020;border-radius:10px}
 @media(max-width:720px){main{grid-template-columns:1fr}aside{min-height:0}ol{grid-template-columns:repeat(3,1fr);margin:18px 0 0;gap:4px}li{flex-direction:column;gap:5px;font-size:.78rem;text-align:center}aside p{display:none}}
+
+/* Activation: a read-only domain and one empty license field. No copy of the key is rendered. */
+.activation-site{display:flex;align-items:center;gap:.8rem;margin:1.55rem 0 1.65rem;padding:1rem 1.1rem;background:#edf7f5;border:1px solid #cce3de;border-radius:14px}
+.activation-dot{display:block;width:.65rem;height:.65rem;flex:none;border-radius:50%;background:#167366;box-shadow:0 0 0 4px #d8ebe7}
+.activation-site-data{display:grid;min-width:0;gap:.15rem}
+.activation-caption{font-size:.77rem;line-height:1.3;font-weight:650;color:#38645f}
+#activation-domain{font-size:clamp(1rem,2.4vw,1.18rem);line-height:1.38;color:#123d3a;overflow-wrap:anywhere;user-select:all;unicode-bidi:isolate}
+.activation-key{margin:0 0 .45rem;color:#20374c;font-weight:650}
+#license-code{min-height:48px;margin:0;background:#fff;border-color:#a8bac7;border-radius:12px}
+.activate-button{min-height:49px;letter-spacing:.015em;background:#09695e;border-radius:12px;box-shadow:0 3px 8px #12443d16}
+.activate-button:hover{background:#07564d}
+@media(min-width:721px){.activation-site{max-width:100%}}
+@media(max-width:420px){body{padding:10px}main{border-radius:18px}aside,section{padding:20px}.activation-site{padding:.85rem 1rem;margin:1.15rem 0 1.3rem}li span{width:2.4em}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media(forced-colors:active){.activation-site{border-color:CanvasText}.activation-dot{background:CanvasText}.activate-button{border:1px solid ButtonText}}

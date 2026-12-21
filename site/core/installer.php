@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__.'/license.php';
+require_once __DIR__.'/license-v4.php';
 
 function kh_start_install(array $c):never {
     header('Cache-Control: no-store');
@@ -44,14 +44,15 @@ function kh_install(array $c):never {
     if(!empty($c['admin_hash'])||!empty($c['admin_user'])||file_exists(owner_file())||file_exists(CMS_ROOT.'/khconfig.php')){
         http_response_code(409);exit('Проверьте конфигурацию владельца. Повторная установка заблокирована.');
     }
-    $customer=kh_customer();
-    $host=(string)($_SERVER['HTTP_HOST']??'');
-    $domain=kh_domain($host);
-    $key=hash('sha256',KH_ISSUER_PUBLIC.json_encode($customer).$domain);
-    $ready=$domain!==''&&function_exists('openssl_verify')&&is_writable(CMS_ROOT)&&extension_loaded('pdo_mysql');
+    $domain=kh_request_domain($_SERVER);
+    $context=kh_activation_context($domain);
+    $hasIssuer=!empty($context['issuers'])||!empty($context['migration']);
+    $key=hash('sha256',json_encode($context,JSON_THROW_ON_ERROR)."\n".$domain);
+    $ready=$domain!==''&&function_exists('openssl_verify')&&is_writable(CMS_ROOT)&&extension_loaded('pdo_mysql')&&$hasIssuer;
     if(($_SESSION['install_until']??0)<time())unset($_SESSION['install_proof'],$_SESSION['install_db'],$_SESSION['activated']);
     $proof=hash('sha256',$key);
-    $step=($ready&&isset($_SESSION['activated'])&&hash_equals($proof,$_SESSION['install_proof']??''))?(isset($_SESSION['install_db'])?3:2):1;
+    if(!$ready||!hash_equals($proof,$_SESSION['install_proof']??''))unset($_SESSION['install_proof'],$_SESSION['install_db'],$_SESSION['activated']);
+    $step=isset($_SESSION['activated'])?(isset($_SESSION['install_db'])?3:2):1;
     if($ready&&$_SERVER['REQUEST_METHOD']==='POST'){
         if(!hash_equals($_SESSION['csrf'],kh_field('csrf'))){http_response_code(403);exit('Обновите страницу.');}
         try{
@@ -61,7 +62,7 @@ function kh_install(array $c):never {
             }
             if((int)kh_field('step')!==$step)kh_next_step();
             if($step===1){
-                $activated=kh_activate(kh_field('code'),$host,$customer);
+                $activated=kh_activate(kh_field('code'),$domain,$context);
                 session_regenerate_id(true);
                 $_SESSION=['csrf'=>bin2hex(random_bytes(32)),'activated'=>$activated,'install_proof'=>$proof,'install_until'=>time()+1200];
             }elseif($step===2){
@@ -104,13 +105,17 @@ function kh_install(array $c):never {
     <?php if($error):?><p role="alert"><?=esc($error)?></p><?php endif;?>
     <form method="post" action="/index.php"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><input type="hidden" name="step" value="<?=$step?>">
     <?php if(!$ready):?><h1>Проверка сервера</h1><p>Для установки нужны PHP 8.2+, OpenSSL, PDO MySQL и запись в корневую папку CMS.</p>
-    <p><?=extension_loaded('pdo_mysql')?'✓ PDO MySQL':'Включите PDO MySQL'?></p><p><?=is_writable(CMS_ROOT)&&strlen($key)>=32?'✓ Запись доступна':'Проверьте права на запись и создание ключа'?></p><a href="/index.php">Проверить снова</a>
+    <p><?=extension_loaded('pdo_mysql')?'✓ PDO MySQL':'Включите PDO MySQL'?></p><p><?=is_writable(CMS_ROOT)?'✓ Запись доступна':'Проверьте права на запись'?></p>
+    <?php if($domain===''):?><p role="alert">Откройте установщик на правильном домене сайта и проверьте настройки виртуального хоста.</p><?php endif;?>
+    <?php if(!$hasIssuer):?><p role="alert">Открытый ключ издателя не подключён к сборке CMS. Обратитесь к издателю за готовым дистрибутивом.</p><?php endif;?>
+    <?php if(!function_exists('openssl_verify')):?><p role="alert">Включите OpenSSL на сервере.</p><?php endif;?>
+    <a href="/index.php">Проверить снова</a>
     <?php elseif($step===1):?>
     <h1>Активация KHAIB CMS</h1>
-    <p>Домен сайта <strong><?=esc($domain)?></strong></p>
-    <p>Введите этот домен в генератор KHAIB 3.0. Скопируйте полученный ключ целиком.</p>
-    <label>Лицензионный ключ<input name="code" type="password" maxlength="1024" placeholder="KH3.…" autocomplete="off" required autofocus></label>
-    <button>Активировать →</button>
+    <div class="activation-site" aria-label="Текущий сайт"><span class="activation-dot" aria-hidden="true"></span><span class="activation-site-data"><span class="activation-caption">Домен сайта</span><strong id="activation-domain"><?=esc($domain)?></strong></span></div>
+    <label class="activation-key" for="license-code">Лицензионный ключ</label>
+    <input id="license-code" name="code" type="password" maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="activation-domain" required>
+    <button class="activate-button" type="submit">Активировать</button>
     <?php elseif($step===2):?><h1>Подключение MySQL</h1><p>Используйте отдельную базу CMS. Таблицы создадутся автоматически на последнем шаге.</p>
     <?php if(!empty($c['dsn'])):?><button name="existing" value="1" formnovalidate>Проверить сохранённое подключение →</button><p>Или задайте новое подключение</p><?php endif;?>
     <div class="pair"><label>Сервер<input name="host" value="<?=esc(kh_field('host')?:'localhost')?>" required></label><label>Порт<input type="number" name="port" min="1" max="65535" value="<?=esc(kh_field('port')?:'3306')?>" required></label></div>
